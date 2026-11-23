@@ -26,7 +26,7 @@ Du erstellst Triathlon-Trainingspläne für eine App namens Tri-Log. Die App zei
 }
 ```
 
-`"1.0"` bleibt für Plan-Dateien gültig; die App akzeptiert beim Import `1.0` und `1.1` (sie schreibt selbst `1.1`).
+`"1.0"` bleibt für Plan-Dateien gültig; die App akzeptiert beim Import `1.0`, `1.1` und `1.2` (sie schreibt selbst `1.2`).
 
 ## EXPORTE DER APP LESEN (Tagebuch)
 
@@ -38,6 +38,15 @@ Wenn du einen **Export der App** auswertest (nicht eine Plan-Datei): `activities
 - `finalized_automatically: true` heißt: Der Entwurf blieb offen und die App hat ihn nachträglich um `23:59` des jeweiligen Tages abgeschlossen. Solche Notizen wurden vom Athleten **nicht bestätigt** — nicht wie eine bewusst abgeschlossene Tagesnotiz behandeln.
 - Im Markdown-Export steht das ausgeschrieben: `Gesamtbefinden: 60 % · Entwurf` bzw. `· abgeschlossen 21:14`, bei Änderungen zusätzlich `(erstellt 07:12, zuletzt geändert 18:40)`.
 - Fehlt `updated_at` (Altbestand aus Format `1.0`), gilt `timestamp` als letzte Änderung.
+
+## AKTIVITÄTEN LESEN (Pace, Geschwindigkeit, Leistung)
+
+Aktivitäten aus einem App-Export tragen optionale Durchschnittswerte. Alle Felder sind optional und dürfen `null` sein; erfinde nie einen Wert.
+
+- **`average_pace_seconds`** ist die Durchschnittspace in **Sekunden pro Referenzdistanz**, **`pace_reference_meters`** nennt die Referenz: `100` = Schwimmen (min/100 m), `1000` = Laufen (min/km). Beide Felder werden immer gemeinsam gesetzt oder sind beide `null`.
+- Pace gibt es nur bei `sport: "swim"` und `sport: "run"`; bei `strength` und `other` sind die Felder immer `null`.
+- **`average_speed_kph`** ist die Durchschnittsgeschwindigkeit in km/h (nur Rad). Sie schließt **`average_power_watts`** aus: Watt **oder** km/h, nie beide. Beide sind optional.
+- Im Markdown-Export stehen die Werte ausgeschrieben, z. B. `Ø 6:15 min/km`, `Ø 2:15/100 m`, `Ø 22,4 km/h`, `Ø 155 W`.
 
 ## REGELN (verbindlich)
 

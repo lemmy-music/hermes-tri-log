@@ -72,13 +72,18 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
   final TextEditingController _distance = TextEditingController();
   final TextEditingController _heartRate = TextEditingController();
   final TextEditingController _power = TextEditingController();
+  final TextEditingController _pace = TextEditingController();
+  final TextEditingController _speed = TextEditingController();
   final TextEditingController _notes = TextEditingController();
 
   int? _rpe;
   bool _showMore = false;
+  _BikeMetric _bikeMetric = _BikeMetric.power;
   Activity? _saved;
   String? _feedback;
   String? _durationError;
+  String? _paceError;
+  String? _speedError;
 
   bool get _isPlanned => widget.planned != null;
 
@@ -115,9 +120,16 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
     _distance.text = kilometersInputText(activity?.distanceMeters);
     _heartRate.text = activity?.averageHeartRateBpm?.toString() ?? '';
     _power.text = activity?.averagePowerWatts?.toString() ?? '';
+    _pace.text = paceInputText(activity?.averagePaceSeconds);
+    _speed.text = speedInputText(activity?.averageSpeedKph);
+    _bikeMetric = activity?.averageSpeedKph != null
+        ? _BikeMetric.speed
+        : _BikeMetric.power;
     _notes.text = activity?.notes ?? '';
     _rpe = activity?.rpe;
     _durationError = null;
+    _paceError = null;
+    _speedError = null;
   }
 
   @override
@@ -127,11 +139,46 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
     _distance.dispose();
     _heartRate.dispose();
     _power.dispose();
+    _pace.dispose();
+    _speed.dispose();
     _notes.dispose();
     super.dispose();
   }
 
   // ─── Aktionen ──────────────────────────────────────────────────────────────
+
+  /// Sportwechsel bei ungeplanten Einheiten: Felder, die zur neuen Sportart
+  /// nicht passen, werden geleert – so kann nie ein alter Pace-/km/h-Wert
+  /// unbemerkt mitgespeichert werden.
+  void _onSportChanged(Sport sport) {
+    setState(() {
+      _sport = sport;
+      if (sport != Sport.swim && sport != Sport.run) {
+        _pace.clear();
+        _paceError = null;
+      }
+      if (sport != Sport.bike) {
+        _speed.clear();
+        _speedError = null;
+        _bikeMetric = _BikeMetric.power;
+      }
+    });
+  }
+
+  /// Umschalten zwischen Watt und km/h: der jeweils andere Wert wird geleert.
+  void _onBikeMetricChanged(_BikeMetric metric) {
+    if (metric == _bikeMetric) return;
+    setState(() {
+      _bikeMetric = metric;
+      if (metric == _BikeMetric.power) {
+        _speed.clear();
+        _speedError = null;
+      } else {
+        _power.clear();
+        _speedError = null;
+      }
+    });
+  }
 
   void _onStatusChanged(ActivityStatus status) {
     setState(() {
@@ -172,6 +219,42 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
       return;
     }
 
+    // Pace nur bei Schwimmen/Laufen; km/h nur beim Rad und exklusiv zu Watt.
+    int? paceSeconds;
+    int? paceReference;
+    if (!isSkipped && (_sport == Sport.swim || _sport == Sport.run)) {
+      final text = _pace.text.trim();
+      if (text.isNotEmpty) {
+        paceSeconds = parsePaceInput(text);
+        if (paceSeconds == null) {
+          setState(
+            () => _paceError =
+                'Ø Pace: bitte als MM:SS (z. B. 6:15) oder Minuten '
+                '(z. B. 6,25) zwischen 0:30 und 60:00.',
+          );
+          return;
+        }
+        paceReference = _sport == Sport.swim ? 100 : 1000;
+      }
+    }
+
+    double? speedKph;
+    if (!isSkipped &&
+        _sport == Sport.bike &&
+        _bikeMetric == _BikeMetric.speed) {
+      final text = _speed.text.trim();
+      if (text.isNotEmpty) {
+        speedKph = parseDecimalGerman(text);
+        if (speedKph == null || speedKph <= 0 || speedKph > 120) {
+          setState(
+            () => _speedError =
+                'Geschwindigkeit: bitte eine Zahl zwischen 0 und 120 km/h.',
+          );
+          return;
+        }
+      }
+    }
+
     final notes = _notes.text.trim();
     final int? elapsed = isSkipped
         ? null
@@ -181,7 +264,11 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
         ? null
         : parseKilometersToMeters(_distance.text);
     final int? heartRate = isSkipped ? null : int.tryParse(_heartRate.text);
-    final int? power = isSkipped ? null : int.tryParse(_power.text);
+    // Beim Rad gibt es genau ein Feld: Watt ODER km/h. Bei allen anderen
+    // Sportarten bleibt Watt wie bisher erlaubt, km/h ist dort immer null.
+    final int? power = isSkipped || speedKph != null
+        ? null
+        : int.tryParse(_power.text);
 
     final Activity activity;
     if (_isPlanned) {
@@ -194,6 +281,9 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
         distanceMeters: distance,
         averageHeartRateBpm: heartRate,
         averagePowerWatts: power,
+        averagePaceSeconds: paceSeconds,
+        paceReferenceMeters: paceReference,
+        averageSpeedKph: speedKph,
         rpe: isSkipped ? null : _rpe,
         notes: notes.isEmpty ? null : notes,
         startedAt: widget.startedAt,
@@ -209,6 +299,9 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
         distanceMeters: distance,
         averageHeartRateBpm: heartRate,
         averagePowerWatts: power,
+        averagePaceSeconds: paceSeconds,
+        paceReferenceMeters: paceReference,
+        averageSpeedKph: speedKph,
         rpe: isSkipped ? null : _rpe,
         notes: notes.isEmpty ? null : notes,
       );
@@ -221,6 +314,8 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
     setState(() {
       _saved = activity;
       _durationError = null;
+      _paceError = null;
+      _speedError = null;
       _feedback = durationLabel == '–'
           ? 'Gespeichert · ${activity.status.shortLabelDe}'
           : 'Gespeichert · ${activity.status.shortLabelDe} · $durationLabel';
@@ -340,7 +435,7 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
                         ],
                         onChanged: (value) {
                           if (value == null) return;
-                          setState(() => _sport = value);
+                          _onSportChanged(value);
                         },
                       ),
                       const SizedBox(height: 16),
@@ -434,33 +529,125 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        Row(
-                          children: <Widget>[
-                            Expanded(
-                              child: TextField(
-                                key: const Key('heartRateField'),
-                                controller: _heartRate,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText: 'Ø-Puls (bpm)',
-                                  border: OutlineInputBorder(),
+                        if (_sport == Sport.bike) ...<Widget>[
+                          TextField(
+                            key: const Key('heartRateField'),
+                            controller: _heartRate,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Ø-Puls (bpm)',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          SegmentedButton<_BikeMetric>(
+                            key: const Key('bikeMetricSegments'),
+                            showSelectedIcon: false,
+                            segments: const <ButtonSegment<_BikeMetric>>[
+                              ButtonSegment<_BikeMetric>(
+                                value: _BikeMetric.power,
+                                label: Text('Leistung (W)'),
+                              ),
+                              ButtonSegment<_BikeMetric>(
+                                value: _BikeMetric.speed,
+                                label: Text('Geschwindigkeit (km/h)'),
+                              ),
+                            ],
+                            selected: <_BikeMetric>{_bikeMetric},
+                            onSelectionChanged: (selection) =>
+                                _onBikeMetricChanged(selection.first),
+                          ),
+                          const SizedBox(height: 12),
+                          if (_bikeMetric == _BikeMetric.power)
+                            TextField(
+                              key: const Key('powerField'),
+                              controller: _power,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Ø-Leistung (W)',
+                                border: OutlineInputBorder(),
+                              ),
+                            )
+                          else
+                            TextField(
+                              key: const Key('speedField'),
+                              controller: _speed,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              inputFormatters: <TextInputFormatter>[
+                                FilteringTextInputFormatter.allow(
+                                  RegExp(r'[0-9.,]'),
                                 ),
+                              ],
+                              decoration: InputDecoration(
+                                labelText: 'Geschwindigkeit (km/h)',
+                                hintText: 'z. B. 22,4',
+                                border: const OutlineInputBorder(),
+                                errorText: _speedError,
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: TextField(
-                                key: const Key('powerField'),
-                                controller: _power,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText: 'Ø-Leistung (W)',
-                                  border: OutlineInputBorder(),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Watt und km/h schließen sich aus',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ] else ...<Widget>[
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: TextField(
+                                  key: const Key('heartRateField'),
+                                  controller: _heartRate,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Ø-Puls (bpm)',
+                                    border: OutlineInputBorder(),
+                                  ),
                                 ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: TextField(
+                                  key: const Key('powerField'),
+                                  controller: _power,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Ø-Leistung (W)',
+                                    border: OutlineInputBorder(),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (_sport == Sport.swim || _sport == Sport.run) ...[
+                            const SizedBox(height: 12),
+                            TextField(
+                              key: const Key('paceField'),
+                              controller: _pace,
+                              keyboardType: TextInputType.text,
+                              inputFormatters: <TextInputFormatter>[
+                                FilteringTextInputFormatter.allow(
+                                  RegExp(r'[0-9:,.]'),
+                                ),
+                              ],
+                              decoration: InputDecoration(
+                                labelText: _sport == Sport.swim
+                                    ? 'Ø Pace (min/100 m)'
+                                    : 'Ø Pace (min/km)',
+                                hintText: _sport == Sport.swim
+                                    ? '2:15'
+                                    : '6:15',
+                                helperText: 'MM:SS oder Minuten (z. B. 6,25)',
+                                border: const OutlineInputBorder(),
+                                errorText: _paceError,
                               ),
                             ),
                           ],
-                        ),
+                        ],
                       ],
                     ),
                   ],
@@ -537,6 +724,11 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
     );
   }
 }
+
+/// Auswahl beim Rad: Durchschnittsleistung ODER Durchschnittsgeschwindigkeit.
+/// Genau eines der beiden Felder ist sichtbar; beim Umschalten wird das andere
+/// geleert.
+enum _BikeMetric { power, speed }
 
 /// RPE-Slider 1–10 mit klarer „nicht angegeben“-Darstellung.
 class _RpeField extends StatelessWidget {

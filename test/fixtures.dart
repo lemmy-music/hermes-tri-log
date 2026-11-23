@@ -49,6 +49,9 @@ Map<String, dynamic> activityJson({
   double? distance,
   int? heartRate,
   int? power,
+  int? paceSeconds,
+  int? paceReferenceMeters,
+  double? speedKph,
   int? rpe = 6,
   String? notes,
 }) => <String, dynamic>{
@@ -64,6 +67,9 @@ Map<String, dynamic> activityJson({
   'distance_meters': distance,
   'average_heart_rate_bpm': heartRate,
   'average_power_watts': power,
+  'average_pace_seconds': paceSeconds,
+  'pace_reference_meters': paceReferenceMeters,
+  'average_speed_kph': speedKph,
   'rpe': rpe,
   'notes': notes,
 };

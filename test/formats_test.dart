@@ -128,6 +128,79 @@ void main() {
     });
   });
 
+  group('Pace und Geschwindigkeit', () {
+    test('formatPace: 1000 m als /km, 100 m als /100 m', () {
+      expect(formatPace(375, 1000), '6:15/km');
+      expect(formatPace(135, 100), '2:15/100 m');
+      expect(formatPace(3600, 1000), '60:00/km');
+      expect(formatPace(59, 100), '0:59/100 m');
+      expect(formatPace(-5, 1000), '0:00/km');
+      expect(formatPaceLong(375, 1000), '6:15 min/km');
+      expect(formatPaceLong(135, 100), '2:15/100 m');
+    });
+
+    test('formatSpeedKph nutzt das deutsche Dezimalkomma', () {
+      expect(formatSpeedKph(22.4), '22,4 km/h');
+      expect(formatSpeedKph(22), '22,0 km/h');
+      expect(formatSpeedKph(0), '0,0 km/h');
+    });
+
+    test('parsePaceInput: MM:SS und Dezimalminuten', () {
+      expect(parsePaceInput('2:15'), 135);
+      expect(parsePaceInput('6:15'), 375);
+      expect(parsePaceInput('2:5'), 125);
+      expect(parsePaceInput('6,25'), 375);
+      expect(parsePaceInput('6.25'), 375);
+      expect(parsePaceInput('60:00'), 3600);
+      expect(parsePaceInput('0,5'), 30);
+    });
+
+    test('parsePaceInput: leer, unparsbar und außerhalb der Grenzen', () {
+      expect(parsePaceInput(''), isNull);
+      expect(parsePaceInput('   '), isNull);
+      expect(parsePaceInput(null), isNull);
+      expect(parsePaceInput('abc'), isNull);
+      expect(parsePaceInput('6:99'), isNull);
+      expect(parsePaceInput('6:15:00'), isNull);
+      expect(parsePaceInput('-5'), isNull);
+      expect(parsePaceInput('0:10'), isNull);
+      expect(parsePaceInput('61:00'), isNull);
+    });
+
+    test('Eingabetexte für Pace und km/h', () {
+      expect(paceInputText(375), '6:15');
+      expect(paceInputText(135), '2:15');
+      expect(paceInputText(59), '0:59');
+      expect(paceInputText(null), '');
+      expect(speedInputText(22.4), '22,4');
+      expect(speedInputText(null), '');
+    });
+
+    test('activityMetricLabel: Pace vor Speed vor Watt, sonst null', () {
+      expect(
+        activityMetricLabel(paceSeconds: 375, paceReferenceMeters: 1000),
+        'Ø 6:15/km',
+      );
+      expect(
+        activityMetricLabel(paceSeconds: 135, paceReferenceMeters: 100),
+        'Ø 2:15/100 m',
+      );
+      expect(activityMetricLabel(speedKph: 22.4), 'Ø 22,4 km/h');
+      expect(activityMetricLabel(powerWatts: 155), 'Ø 155 W');
+      expect(activityMetricLabel(), isNull);
+      expect(
+        activityMetricLabelLong(paceSeconds: 375, paceReferenceMeters: 1000),
+        'Ø 6:15 min/km',
+      );
+      expect(
+        activityMetricLabelLong(paceSeconds: 135, paceReferenceMeters: 100),
+        'Ø 2:15/100 m',
+      );
+      expect(activityMetricLabelLong(speedKph: 22.4), 'Ø 22,4 km/h');
+      expect(activityMetricLabelLong(powerWatts: 155), 'Ø 155 W');
+    });
+  });
+
   group('Pluralformen', () {
     test('pluralEintraege: 0/1/2/5', () {
       expect(pluralEintraege(0), '0 Einträge');

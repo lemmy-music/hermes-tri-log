@@ -95,6 +95,119 @@ void main() {
       expect(json['started_at'], '2026-11-23T18:05:00+01:00');
     });
 
+    test('Activity: Pace/Speed überleben den Roundtrip, fehlende = null', () {
+      const activity = Activity(
+        id: 'a-pace',
+        startedAt: '2026-11-23T18:05:00+01:00',
+        status: ActivityStatus.completed,
+        sport: 'run',
+        averagePaceSeconds: 375,
+        paceReferenceMeters: 1000,
+      );
+      final json =
+          jsonDecode(jsonEncode(activity.toJson())) as Map<String, dynamic>;
+      expect(json['average_pace_seconds'], 375);
+      expect(json['pace_reference_meters'], 1000);
+      expect(json['average_speed_kph'], isNull);
+      expect(json['average_power_watts'], isNull);
+
+      final restored = Activity.fromJson(json);
+      expect(restored.averagePaceSeconds, 375);
+      expect(restored.paceReferenceMeters, 1000);
+      expect(restored.averageSpeedKph, isNull);
+
+      // 1.1-Aktivität ohne neue Felder bleibt lesbar.
+      final legacy = Activity.fromJson(activityJson());
+      expect(legacy.averagePaceSeconds, isNull);
+      expect(legacy.paceReferenceMeters, isNull);
+      expect(legacy.averageSpeedKph, isNull);
+      expect(legacy.toJson().containsKey('average_pace_seconds'), isTrue);
+    });
+
+    test('Activity: Watt und km/h gleichzeitig ist im Modell verboten', () {
+      expect(
+        () => Activity(
+          id: 'a-both',
+          startedAt: '2026-11-23T18:05:00+01:00',
+          status: ActivityStatus.completed,
+          averagePowerWatts: 200,
+          averageSpeedKph: 22.4,
+        ),
+        throwsA(isA<AssertionError>()),
+      );
+    });
+
+    test('Activity: Pace ohne Referenz ist im Modell verboten', () {
+      expect(
+        () => Activity(
+          id: 'a-half',
+          startedAt: '2026-11-23T18:05:00+01:00',
+          status: ActivityStatus.completed,
+          averagePaceSeconds: 375,
+        ),
+        throwsA(isA<AssertionError>()),
+      );
+    });
+
+    test('metricValidationError: Bereiche, Paarung und Sportart', () {
+      expect(
+        Activity.metricValidationError(
+          sport: 'run',
+          averagePaceSeconds: 375,
+          paceReferenceMeters: 1000,
+        ),
+        isNull,
+      );
+      expect(
+        Activity.metricValidationError(sport: 'run', averagePaceSeconds: 375),
+        contains('gemeinsam'),
+      );
+      expect(
+        Activity.metricValidationError(
+          sport: 'run',
+          averagePaceSeconds: 20,
+          paceReferenceMeters: 1000,
+        ),
+        contains('30 und 3600'),
+      );
+      expect(
+        Activity.metricValidationError(
+          sport: 'run',
+          averagePaceSeconds: 375,
+          paceReferenceMeters: 999,
+        ),
+        contains('100, 500 oder 1000'),
+      );
+      expect(
+        Activity.metricValidationError(
+          sport: 'strength',
+          averagePaceSeconds: 375,
+          paceReferenceMeters: 1000,
+        ),
+        contains('nur bei Schwimmen und Laufen'),
+      );
+      expect(
+        Activity.metricValidationError(
+          sport: 'swim',
+          averagePaceSeconds: 375,
+          paceReferenceMeters: 1000,
+        ),
+        contains('Schwimmen'),
+      );
+      expect(
+        Activity.metricValidationError(sport: 'bike', averageSpeedKph: 121),
+        contains('0 und 120'),
+      );
+      expect(
+        Activity.metricValidationError(
+          sport: 'bike',
+          averagePowerWatts: 200,
+          averageSpeedKph: 22.4,
+        ),
+        contains('schließen sich aus'),
+      );
+    });
+
     test('JournalEntry: overall_feeling bleibt erhalten, null bleibt null', () {
       final entry = JournalEntry.fromJson(
         journalJson(overallFeeling: 60, text: null),
@@ -197,10 +310,11 @@ void main() {
       },
     );
 
-    test('kSchemaVersion ist 1.1, 1.0 bleibt akzeptiert', () {
-      expect(kSchemaVersion, '1.1');
+    test('kSchemaVersion ist 1.2, 1.0/1.1 bleiben akzeptiert', () {
+      expect(kSchemaVersion, '1.2');
       expect(kAcceptedSchemaVersions, containsAll(<String>['1.0', '1.1']));
-      expect(kAcceptedSchemaVersions, hasLength(2));
+      expect(kAcceptedSchemaVersions, hasLength(3));
+      expect(kAcceptedSchemaVersions, contains('1.2'));
     });
 
     test('AppState enthält alle fünf Top-Level-Felder', () {
@@ -216,7 +330,7 @@ void main() {
           'journal',
         ]),
       );
-      expect(json['schema_version'], '1.1');
+      expect(json['schema_version'], '1.2');
       expect(json['timezone'], 'Europe/Berlin');
       expect(json['exported_at'], isNull);
     });

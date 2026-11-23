@@ -269,7 +269,7 @@ void main() {
     final schemaVersion =
         (schema['properties'] as Map<String, dynamic>)['schema_version']
             as Map<String, dynamic>;
-    expect(schemaVersion['enum'], <String>['1.0', '1.1']);
+    expect(schemaVersion['enum'], <String>['1.0', '1.1', '1.2']);
   });
 
   test('unbekannte Felder werden gezählt und als Hinweis gemeldet', () {
@@ -351,6 +351,158 @@ void main() {
       jsonEncode(structure.toJson()),
       contains('"target_power_watts":250'),
     );
+  });
+
+  group('Aktivitäts-Kennzahlen (Pace/Geschwindigkeit, Schema 1.2)', () {
+    String documentWithActivities(
+      List<Map<String, dynamic>> activities, {
+      String schemaVersion = '1.2',
+    }) => jsonEncode(<String, dynamic>{
+      'schema_version': schemaVersion,
+      'timezone': 'Europe/Berlin',
+      'plans': <Map<String, dynamic>>[planJson()],
+      'activities': activities,
+    });
+
+    test('Pace für Laufen und Schwimmen wird übernommen', () {
+      final result = service.parse(
+        documentWithActivities(<Map<String, dynamic>>[
+          activityJson(
+            id: 'a-run',
+            sport: 'run',
+            plannedSessionId: null,
+            paceSeconds: 375,
+            paceReferenceMeters: 1000,
+          ),
+          activityJson(
+            id: 'a-swim',
+            sport: 'swim',
+            plannedSessionId: null,
+            paceSeconds: 135,
+            paceReferenceMeters: 100,
+          ),
+        ]),
+        now: now,
+      );
+      expect(result.errors, isEmpty);
+      final run = result.activities.firstWhere((a) => a.id == 'a-run');
+      expect(run.averagePaceSeconds, 375);
+      expect(run.paceReferenceMeters, 1000);
+      final swim = result.activities.firstWhere((a) => a.id == 'a-swim');
+      expect(swim.averagePaceSeconds, 135);
+      expect(swim.paceReferenceMeters, 100);
+    });
+
+    test('Rad: km/h ist gültig, Watt und km/h gleichzeitig ist ein Fehler', () {
+      final ok = service.parse(
+        documentWithActivities(<Map<String, dynamic>>[
+          activityJson(
+            id: 'a-bike',
+            sport: 'bike',
+            plannedSessionId: null,
+            speedKph: 22.4,
+          ),
+        ]),
+        now: now,
+      );
+      expect(ok.errors, isEmpty);
+      expect(ok.activities.single.averageSpeedKph, 22.4);
+
+      final both = service.parse(
+        documentWithActivities(<Map<String, dynamic>>[
+          activityJson(
+            id: 'a-both',
+            sport: 'bike',
+            plannedSessionId: null,
+            power: 200,
+            speedKph: 22.4,
+          ),
+        ]),
+        now: now,
+      );
+      expect(both.hasErrors, isTrue);
+      expect(both.errors.join(' '), contains('schließen sich aus'));
+      expect(both.activities, isEmpty);
+    });
+
+    test('nur eines der Pace-Felder ist ein harter Fehler', () {
+      final result = service.parse(
+        documentWithActivities(<Map<String, dynamic>>[
+          activityJson(
+            id: 'a-half',
+            sport: 'run',
+            plannedSessionId: null,
+            paceSeconds: 375,
+          ),
+        ]),
+        now: now,
+      );
+      expect(result.hasErrors, isTrue);
+      expect(result.errors.join(' '), contains('gemeinsam'));
+      expect(result.activities, isEmpty);
+    });
+
+    test('Pace bei Kraft ist ein harter Fehler', () {
+      final result = service.parse(
+        documentWithActivities(<Map<String, dynamic>>[
+          activityJson(
+            id: 'a-strength',
+            sport: 'strength',
+            plannedSessionId: null,
+            paceSeconds: 375,
+            paceReferenceMeters: 1000,
+          ),
+        ]),
+        now: now,
+      );
+      expect(result.hasErrors, isTrue);
+      expect(result.errors.join(' '), contains('nur bei Schwimmen und Laufen'));
+      expect(result.activities, isEmpty);
+    });
+
+    test('unzulässige Referenzdistanz 999 ist ein harter Fehler', () {
+      final result = service.parse(
+        documentWithActivities(<Map<String, dynamic>>[
+          activityJson(
+            id: 'a-ref',
+            sport: 'run',
+            plannedSessionId: null,
+            paceSeconds: 375,
+            paceReferenceMeters: 999,
+          ),
+        ]),
+        now: now,
+      );
+      expect(result.hasErrors, isTrue);
+      expect(result.errors.join(' '), contains('100, 500 oder 1000'));
+      expect(result.activities, isEmpty);
+    });
+
+    test('1.1-Datei ohne neue Felder bleibt gültig', () {
+      final legacy =
+          <String, dynamic>{
+              ...activityJson(
+                id: 'a-alt',
+                sport: 'run',
+                plannedSessionId: null,
+              ),
+            }
+            ..remove('average_pace_seconds')
+            ..remove('pace_reference_meters')
+            ..remove('average_speed_kph');
+      final result = service.parse(
+        documentWithActivities(<Map<String, dynamic>>[
+          legacy,
+        ], schemaVersion: '1.1'),
+        now: now,
+      );
+      expect(result.errors, isEmpty);
+      expect(result.warnings.join(' '), isNot(contains('schema_version')));
+      final activity = result.activities.single;
+      expect(activity.averagePaceSeconds, isNull);
+      expect(activity.paceReferenceMeters, isNull);
+      expect(activity.averageSpeedKph, isNull);
+    });
   });
 
   group('Tagesnotiz-Felder (updated_at/finalized_at)', () {

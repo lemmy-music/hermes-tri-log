@@ -36,7 +36,7 @@ Die App speichert **ein einziges JSON-Dokument** unter dem `shared_preferences`-
 
 ```json
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "exported_at": "2026-11-16T20:05:00+01:00",
   "timezone": "Europe/Berlin",
   "plans": [],
@@ -53,7 +53,9 @@ Die App speichert **ein einziges JSON-Dokument** unter dem `shared_preferences`-
   (`swim`, `bike`, `run`, `strength`, `other`), eine geplante Dauer in Sekunden und
   optional eine Intervall-`structure`. Unbekannte Struktur-Felder bleiben erhalten.
 - **Aktivitäten** und **Tagebucheinträge** werden beim Import nur ergänzt (Merge per
-  `id`), nie gelöscht.
+  `id`), nie gelöscht. Aktivitäten tragen optional `average_pace_seconds` +
+  `pace_reference_meters` (100 = Schwimmen, 1000 = Laufen) oder – nur beim Rad –
+  `average_speed_kph`; Watt (`average_power_watts`) und km/h schließen sich aus.
 - **Tagebucheinträge** haben genau ein `overall_feeling` (0–100, `null` = nicht
   angegeben). Bewusst undifferenziert – keine Aufschlüsselung in Energie/Stimmung;
   das frühere `metrics`-Objekt wird nicht mehr gelesen (Import: Hinweis, kein Fehler)
@@ -62,7 +64,7 @@ Die App speichert **ein einziges JSON-Dokument** unter dem `shared_preferences`-
   (unveränderlich), `updated_at` = zuletzt geändert (bei jedem Speichern neu),
   `finalized_at` = Tagesnotiz abgeschlossen (`null` = Entwurf). Fehlt
   `updated_at` (Altbestand aus Format `1.0`), gilt `timestamp` als letzte Änderung.
-  Import akzeptiert `schema_version` `1.0` und `1.1`; die App schreibt `1.1`.
+  Import akzeptiert `schema_version` `1.0`, `1.1` und `1.2`; die App schreibt `1.2`.
 - Pro geplanter Sitzung gibt es höchstens **eine** Aktivität (`planned_session_id`);
   ein erneutes Abhaken/Bearbeiten aktualisiert sie, statt eine zweite anzulegen.
 - `null` heißt „nicht erfasst“ und ist **nicht** 0.
@@ -80,7 +82,13 @@ eine reine Plan-Datei, die der Importer fehlerfrei annimmt.
 - **Karte antippen:** Bottom Sheet „Einheit erfassen“ mit Status
   (Erledigt/Teilweise/Ausgelassen), Gesamtzeit in Minuten (Kommazahlen erlaubt),
   optionalem RPE-Slider (1–10), Notiz und „Mehr Angaben“ (Bewegungszeit, Distanz,
-  Puls, Leistung). Speichern schließt das Sheet nicht, sondern bestätigt im Sheet;
+  Puls, Leistung). Sportabhängig ergänzt „Mehr Angaben“ die Durchschnitts-Pace:
+  **Schwimmen** `Ø Pace (min/100 m)` (z. B. `2:15`), **Laufen** `Ø Pace (min/km)`
+  (z. B. `6:15`) – Eingabe als `MM:SS` oder Dezimalminuten (`6,25`). **Rad** bietet
+  einen Umschalter „Leistung (W)“ **oder** „Geschwindigkeit (km/h)“; beim
+  Umschalten wird der andere Wert geleert, Watt und km/h sind nie gleichzeitig
+  gesetzt. **Kraft/Sonstiges** haben kein Pace-/km/h-Feld, Watt bleibt erlaubt.
+  Speichern schließt das Sheet nicht, sondern bestätigt im Sheet;
   schließen per X, Wischen oder „Fertig“. „Löschen“ entfernt die Ist-Daten wieder.
 - **Ungeplante Einheit:** FAB „+“ auf dem Heute-Screen → gleiches Sheet mit
   Sport-Auswahl; der Eintrag erscheint im Abschnitt „Zusätzlich“.

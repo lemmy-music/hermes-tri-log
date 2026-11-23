@@ -412,6 +412,8 @@ class _SessionCard extends StatelessWidget {
 }
 
 /// `Plan: 45 min` bzw. `Plan: 45 min · Ist: 35 min (15 min kürzer)`.
+/// Zusätzlich die eingetragene Kennzahl (`Ø 6:15/km`, `Ø 22,4 km/h`,
+/// `Ø 155 W`) – nur wenn gesetzt.
 String _planActualLine(Session session, Activity? activity) {
   final parts = <String>[
     'Plan: ${formatMinutesWithUnit(session.plannedDurationSeconds)}',
@@ -424,6 +426,13 @@ String _planActualLine(Session session, Activity? activity) {
     parts.add(
       delta == null ? 'Ist: $actualLabel' : 'Ist: $actualLabel ($delta)',
     );
+    final metric = activityMetricLabel(
+      paceSeconds: activity.averagePaceSeconds,
+      paceReferenceMeters: activity.paceReferenceMeters,
+      speedKph: activity.averageSpeedKph,
+      powerWatts: activity.averagePowerWatts,
+    );
+    if (metric != null) parts.add(metric);
   }
   return parts.join(' · ');
 }
@@ -471,9 +480,16 @@ class _UnplannedTile extends StatelessWidget {
     final sport = sportFromWireName(activity.sport);
     final duration =
         activity.elapsedDurationSeconds ?? activity.movingDurationSeconds;
+    final metric = activityMetricLabel(
+      paceSeconds: activity.averagePaceSeconds,
+      paceReferenceMeters: activity.paceReferenceMeters,
+      speedKph: activity.averageSpeedKph,
+      powerWatts: activity.averagePowerWatts,
+    );
     final details = <String>[
       if (duration != null) formatMinutesWithUnit(duration),
       activity.status.shortLabelDe,
+      ?metric,
     ].join(' · ');
 
     return Card(

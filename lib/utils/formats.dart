@@ -96,6 +96,106 @@ int? parseMinutesToSeconds(String? input) {
   return (minutes * 60).round();
 }
 
+/// Pace-Eingabe → Sekunden pro Referenzdistanz.
+///
+/// Akzeptiert `MM:SS` (`6:15`, auch `2:5`) und Dezimalminuten mit deutschem
+/// Komma oder Punkt (`6,25`). Leer, unparsbar, negativ oder außerhalb von
+/// 30–3600 Sekunden → `null` (dieselben Grenzen wie beim Import).
+int? parsePaceInput(String? input) {
+  if (input == null) return null;
+  final trimmed = input.trim();
+  if (trimmed.isEmpty) return null;
+
+  int? seconds;
+  if (trimmed.contains(':')) {
+    final parts = trimmed.split(':');
+    if (parts.length != 2) return null;
+    final minutesText = parts[0].trim();
+    final secondsText = parts[1].trim();
+    if (!RegExp(r'^\d+$').hasMatch(minutesText)) return null;
+    if (!RegExp(r'^\d+$').hasMatch(secondsText)) return null;
+    final minutes = int.tryParse(minutesText);
+    final rest = int.tryParse(secondsText);
+    if (minutes == null || rest == null) return null;
+    // `6:99` ist keine gültige mm:ss-Angabe.
+    if (rest > 59) return null;
+    seconds = minutes * 60 + rest;
+  } else {
+    final minutes = parseDecimalGerman(trimmed);
+    if (minutes == null || minutes < 0) return null;
+    seconds = (minutes * 60).round();
+  }
+
+  if (seconds < 30 || seconds > 3600) return null;
+  return seconds;
+}
+
+/// Sekunden pro Referenzdistanz als `6:15/km` (1000 m) bzw. `2:15/100 m`.
+///
+/// Sekunden werden ganzzahlig gerundet; negative Werte werden als 0 behandelt.
+String formatPace(int seconds, int referenceMeters) {
+  final safe = seconds < 0 ? 0 : seconds;
+  final minutes = safe ~/ 60;
+  final rest = safe % 60;
+  final suffix = referenceMeters == 1000 ? '/km' : '/$referenceMeters m';
+  return '$minutes:${twoDigits(rest)}$suffix';
+}
+
+/// Wie [formatPace], aber mit ausgeschriebener Einheit für den Export:
+/// `6:15 min/km` bzw. `2:15/100 m`.
+String formatPaceLong(int seconds, int referenceMeters) =>
+    referenceMeters == 1000
+    ? '${formatPace(seconds, 1000).replaceAll('/km', '')} min/km'
+    : formatPace(seconds, referenceMeters);
+
+/// Geschwindigkeit mit deutschem Dezimalkomma: `22,4 km/h`.
+String formatSpeedKph(double value) => '${decimalGerman(value, 1)} km/h';
+
+/// Sekunden → Text für ein Pace-Eingabefeld (`6:15`), `''` bei null.
+String paceInputText(int? seconds) {
+  if (seconds == null) return '';
+  final safe = seconds < 0 ? 0 : seconds;
+  return '${safe ~/ 60}:${twoDigits(safe % 60)}';
+}
+
+/// km/h → Text für ein Geschwindigkeits-Eingabefeld (`22,4`), `''` bei null.
+String speedInputText(double? value) =>
+    value == null ? '' : decimalGerman(value, 1);
+
+/// Kompakte Kennzahl einer Aktivität für Karte und Verlauf, nur wenn gesetzt.
+///
+/// Reihenfolge: Pace → Geschwindigkeit → Leistung. Watt und km/h schließen
+/// sich im Datenmodell aus; hier wird nichts erfunden.
+String? activityMetricLabel({
+  int? paceSeconds,
+  int? paceReferenceMeters,
+  double? speedKph,
+  int? powerWatts,
+}) {
+  if (paceSeconds != null && paceReferenceMeters != null) {
+    return 'Ø ${formatPace(paceSeconds, paceReferenceMeters)}';
+  }
+  if (speedKph != null) return 'Ø ${formatSpeedKph(speedKph)}';
+  if (powerWatts != null) return 'Ø $powerWatts W';
+  return null;
+}
+
+/// Wie [activityMetricLabel], aber mit ausgeschriebener Pace für den Export:
+/// `Ø 6:15 min/km`, `Ø 2:15/100 m`, `Ø 22,4 km/h`, `Ø 155 W`.
+String? activityMetricLabelLong({
+  int? paceSeconds,
+  int? paceReferenceMeters,
+  double? speedKph,
+  int? powerWatts,
+}) {
+  if (paceSeconds != null && paceReferenceMeters != null) {
+    return 'Ø ${formatPaceLong(paceSeconds, paceReferenceMeters)}';
+  }
+  if (speedKph != null) return 'Ø ${formatSpeedKph(speedKph)}';
+  if (powerWatts != null) return 'Ø $powerWatts W';
+  return null;
+}
+
 /// Sekunden → Text für ein Minuten-Eingabefeld (ohne Einheit), `''` bei null.
 String minutesInputText(int? seconds) =>
     seconds == null ? '' : formatMinutes(seconds);

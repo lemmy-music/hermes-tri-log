@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/lemmy-music/hermes-tri-log/blob/main/docs/schema.json",
   "title": "Tri-Log Datenformat",
-  "description": "Import- und Exportformat der Tri-Log-App (schema_version 1.1; 1.0 wird weiterhin importiert). Pläne werden als JSON von einer anderen KI geliefert; Exporte enthalten zusätzlich Aktivitäten und Tagebucheinträge. Alle Dauern sind Sekunden, Datumswerte entweder reine Kalendertage (YYYY-MM-DD) oder ISO-8601-Zeitstempel mit Offset. null bedeutet 'nicht erfasst' und ist ausdrücklich nicht 0.",
+  "description": "Import- und Exportformat der Tri-Log-App (schema_version 1.2; 1.0 und 1.1 werden weiterhin importiert). Pläne werden als JSON von einer anderen KI geliefert; Exporte enthalten zusätzlich Aktivitäten und Tagebucheinträge. Alle Dauern sind Sekunden, Datumswerte entweder reine Kalendertage (YYYY-MM-DD) oder ISO-8601-Zeitstempel mit Offset. null bedeutet 'nicht erfasst' und ist ausdrücklich nicht 0.",
   "type": "object",
   "required": ["schema_version", "timezone", "plans"],
   "additionalProperties": true,
   "properties": {
     "schema_version": {
       "type": "string",
-      "enum": ["1.0", "1.1"],
-      "description": "Version des Dokumentformats. Aktuell schreibt die App \"1.1\"; \"1.0\" (ohne updated_at/finalized_at) wird beim Import weiterhin akzeptiert."
+      "enum": ["1.0", "1.1", "1.2"],
+      "description": "Version des Dokumentformats. Aktuell schreibt die App \"1.2\"; \"1.0\" (ohne updated_at/finalized_at) und \"1.1\" (ohne Pace/Geschwindigkeit) werden beim Import weiterhin akzeptiert."
     },
     "exported_at": {
       "type": ["string", "null"],
@@ -209,7 +209,24 @@
         "average_power_watts": {
           "type": ["integer", "null"],
           "minimum": 0,
-          "description": "Durchschnittliche Leistung in Watt."
+          "description": "Durchschnittliche Leistung in Watt. Darf NICHT gemeinsam mit average_speed_kph gesetzt sein (Watt und km/h schließen sich aus)."
+        },
+        "average_pace_seconds": {
+          "type": ["integer", "null"],
+          "minimum": 30,
+          "maximum": 3600,
+          "description": "Durchschnittspace in Sekunden pro pace_reference_meters. Nur bei sport \"swim\" (100 m) und \"run\" (1000 m) erlaubt; bei \"strength\"/\"other\" immer null. Immer gemeinsam mit pace_reference_meters setzen oder beide null lassen."
+        },
+        "pace_reference_meters": {
+          "type": ["integer", "null"],
+          "enum": [100, 500, 1000, null],
+          "description": "Referenzdistanz der Pace: 100 = Schwimmen (min/100 m), 1000 = Laufen (min/km). 500 wird nur als Zahl akzeptiert; fachlich sind 100 und 1000. Immer gemeinsam mit average_pace_seconds setzen oder beide null lassen."
+        },
+        "average_speed_kph": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 120,
+          "description": "Durchschnittsgeschwindigkeit in km/h. Nur beim Rad als Alternative zur Leistung; darf NICHT gemeinsam mit average_power_watts gesetzt sein."
         },
         "rpe": {
           "type": ["integer", "null"],

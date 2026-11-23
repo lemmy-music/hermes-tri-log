@@ -83,6 +83,9 @@ const Set<String> _activityKeys = <String>{
   'distance_meters',
   'average_heart_rate_bpm',
   'average_power_watts',
+  'average_pace_seconds',
+  'pace_reference_meters',
+  'average_speed_kph',
   'rpe',
   'notes',
 };
@@ -584,6 +587,60 @@ class ImportService {
         valid = false;
       }
 
+      // Pace und Durchschnittsgeschwindigkeit (Schema 1.2). Typfehler werden
+      // einzeln gemeldet; die fachlichen Regeln (Bereiche, Exklusivität,
+      // Sportart) prüft das Modell an einer Stelle.
+      int? pace;
+      final rawPace = entry['average_pace_seconds'];
+      var metricsWellTyped = true;
+      if (rawPace != null) {
+        if (rawPace is! int) {
+          ctx.error('$where: average_pace_seconds muss eine ganze Zahl sein.');
+          valid = false;
+          metricsWellTyped = false;
+        } else {
+          pace = rawPace;
+        }
+      }
+
+      int? paceReference;
+      final rawPaceReference = entry['pace_reference_meters'];
+      if (rawPaceReference != null) {
+        if (rawPaceReference is! int) {
+          ctx.error('$where: pace_reference_meters muss eine ganze Zahl sein.');
+          valid = false;
+          metricsWellTyped = false;
+        } else {
+          paceReference = rawPaceReference;
+        }
+      }
+
+      double? speed;
+      final rawSpeed = entry['average_speed_kph'];
+      if (rawSpeed != null) {
+        if (rawSpeed is! num) {
+          ctx.error('$where: average_speed_kph muss eine Zahl sein.');
+          valid = false;
+          metricsWellTyped = false;
+        } else {
+          speed = rawSpeed.toDouble();
+        }
+      }
+
+      if (metricsWellTyped) {
+        final metricError = Activity.metricValidationError(
+          sport: rawSport is String ? rawSport : null,
+          averagePaceSeconds: pace,
+          paceReferenceMeters: paceReference,
+          averagePowerWatts: power,
+          averageSpeedKph: speed,
+        );
+        if (metricError != null) {
+          ctx.error('$where: $metricError');
+          valid = false;
+        }
+      }
+
       final rpe = _intField(entry, 'rpe', where, ctx);
       if (rpe != null && (rpe < 1 || rpe > 10)) {
         ctx.error('$where: rpe muss zwischen 1 und 10 liegen (war $rpe).');
@@ -621,6 +678,9 @@ class ImportService {
           distanceMeters: distance,
           averageHeartRateBpm: heartRate,
           averagePowerWatts: power,
+          averagePaceSeconds: pace,
+          paceReferenceMeters: paceReference,
+          averageSpeedKph: speed,
           rpe: rpe,
           notes: entry['notes'] as String?,
         ),

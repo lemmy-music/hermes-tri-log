@@ -1,13 +1,20 @@
 import '../utils/formats.dart';
 
 /// Version des Dokumentformats (Import/Export/Storage).
-const String kSchemaVersion = '1.1';
+const String kSchemaVersion = '1.2';
 
 /// Versionen, die beim Import weiterhin akzeptiert werden.
 ///
 /// `1.0` kennt weder `updated_at` noch `finalized_at` – solche Einträge gelten
-/// als Altbestand (fehlende Felder = `null`).
-const Set<String> kAcceptedSchemaVersions = <String>{'1.0', '1.1'};
+/// als Altbestand (fehlende Felder = `null`). `1.2` ergänzt Pace und
+/// Durchschnittsgeschwindigkeit an Aktivitäten.
+const Set<String> kAcceptedSchemaVersions = <String>{'1.0', '1.1', '1.2'};
+
+/// Zulässige Referenzdistanzen für `pace_reference_meters`.
+///
+/// Fachlich genutzt werden 100 (Schwimmen) und 1000 (Laufen); 500 wird beim
+/// Import aus Kompatibilitätsgründen als Zahl akzeptiert.
+const Set<int> kPaceReferenceMeters = <int>{100, 500, 1000};
 
 /// Feste Zeitzone des Datenmodells – alle Datumswerte sind lokale Kalendertage
 /// bzw. ISO-Zeitstempel mit Offset.
@@ -358,9 +365,19 @@ class Activity {
     this.distanceMeters,
     this.averageHeartRateBpm,
     this.averagePowerWatts,
+    this.averagePaceSeconds,
+    this.paceReferenceMeters,
+    this.averageSpeedKph,
     this.rpe,
     this.notes,
-  });
+  }) : assert(
+         averagePowerWatts == null || averageSpeedKph == null,
+         'Watt und km/h schließen sich aus.',
+       ),
+       assert(
+         (averagePaceSeconds == null) == (paceReferenceMeters == null),
+         'Pace und Referenzdistanz nur gemeinsam oder beide null.',
+       );
 
   final String id;
   final String? planId;
@@ -376,9 +393,77 @@ class Activity {
   final int? movingDurationSeconds;
   final double? distanceMeters;
   final int? averageHeartRateBpm;
+
+  /// Durchschnittliche Leistung in Watt – nie gemeinsam mit
+  /// [averageSpeedKph].
   final int? averagePowerWatts;
+
+  /// Durchschnittspace in Sekunden pro [paceReferenceMeters] – nur bei
+  /// Schwimmen (100 m) und Laufen (1000 m), immer gemeinsam mit der Referenz.
+  final int? averagePaceSeconds;
+
+  /// Referenzdistanz der Pace (100 = Schwimmen, 1000 = Laufen).
+  final int? paceReferenceMeters;
+
+  /// Durchschnittsgeschwindigkeit in km/h – nur Rad, Alternative zu Watt.
+  final double? averageSpeedKph;
+
   final int? rpe;
   final String? notes;
+
+  /// Prüft die sportabhängigen Kennzahlen (Pace, Referenz, Watt, km/h).
+  ///
+  /// Liefert eine deutsche Fehlermeldung oder `null`, wenn alles konsistent
+  /// ist. Wird vom Import genutzt und hält die Exklusivitätsregeln an einer
+  /// Stelle.
+  static String? metricValidationError({
+    String? sport,
+    int? averagePaceSeconds,
+    int? paceReferenceMeters,
+    int? averagePowerWatts,
+    double? averageSpeedKph,
+  }) {
+    final hasPace = averagePaceSeconds != null;
+    final hasReference = paceReferenceMeters != null;
+    if (hasPace != hasReference) {
+      return 'average_pace_seconds und pace_reference_meters müssen '
+          'gemeinsam gesetzt oder beide null sein.';
+    }
+    if (hasPace) {
+      if (averagePaceSeconds < 30 || averagePaceSeconds > 3600) {
+        return 'average_pace_seconds muss zwischen 30 und 3600 liegen '
+            '(war $averagePaceSeconds).';
+      }
+      if (!kPaceReferenceMeters.contains(paceReferenceMeters)) {
+        return 'pace_reference_meters muss 100, 500 oder 1000 sein '
+            '(war $paceReferenceMeters).';
+      }
+      final resolved = sportFromWireName(sport);
+      if (resolved != Sport.swim && resolved != Sport.run) {
+        return 'Pace ist nur bei Schwimmen und Laufen erlaubt.';
+      }
+      if (resolved == Sport.swim && paceReferenceMeters != 100) {
+        return 'Beim Schwimmen muss pace_reference_meters 100 sein.';
+      }
+      if (resolved == Sport.run && paceReferenceMeters != 1000) {
+        return 'Beim Laufen muss pace_reference_meters 1000 sein.';
+      }
+    }
+    if (averageSpeedKph != null) {
+      if (averageSpeedKph < 0 || averageSpeedKph > 120) {
+        return 'average_speed_kph muss zwischen 0 und 120 liegen '
+            '(war $averageSpeedKph).';
+      }
+      final resolved = sportFromWireName(sport);
+      if (resolved != null && resolved != Sport.bike) {
+        return 'average_speed_kph ist nur beim Rad erlaubt.';
+      }
+    }
+    if (averagePowerWatts != null && averageSpeedKph != null) {
+      return 'average_power_watts und average_speed_kph schließen sich aus.';
+    }
+    return null;
+  }
 
   factory Activity.fromJson(Map<String, dynamic> json) => Activity(
     id: _readString(json['id']) ?? '',
@@ -395,6 +480,9 @@ class Activity {
     distanceMeters: _readDouble(json['distance_meters']),
     averageHeartRateBpm: _readInt(json['average_heart_rate_bpm']),
     averagePowerWatts: _readInt(json['average_power_watts']),
+    averagePaceSeconds: _readInt(json['average_pace_seconds']),
+    paceReferenceMeters: _readInt(json['pace_reference_meters']),
+    averageSpeedKph: _readDouble(json['average_speed_kph']),
     rpe: _readInt(json['rpe']),
     notes: _readString(json['notes']),
   );
@@ -424,6 +512,9 @@ class Activity {
     'distance_meters': distanceMeters,
     'average_heart_rate_bpm': averageHeartRateBpm,
     'average_power_watts': averagePowerWatts,
+    'average_pace_seconds': averagePaceSeconds,
+    'pace_reference_meters': paceReferenceMeters,
+    'average_speed_kph': averageSpeedKph,
     'rpe': rpe,
     'notes': notes,
   };

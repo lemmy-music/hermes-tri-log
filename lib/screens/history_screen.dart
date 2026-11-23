@@ -343,10 +343,17 @@ class _SessionTile extends StatelessWidget {
     final planned = 'Plan ${formatMinutesWithUnit(record.plannedSeconds)}';
     final actual = record.actualSeconds;
     final delta = record.deltaLabelDe;
+    final metric = activityMetricLabel(
+      paceSeconds: record.activity?.averagePaceSeconds,
+      paceReferenceMeters: record.activity?.paceReferenceMeters,
+      speedKph: record.activity?.averageSpeedKph,
+      powerWatts: record.activity?.averagePowerWatts,
+    );
     final actualText = actual == null
         ? null
         : 'Ist ${formatMinutesWithUnit(actual)}'
-              '${delta == null ? '' : ' ($delta)'}';
+              '${delta == null ? '' : ' ($delta)'}'
+              '${metric == null ? '' : ' · $metric'}';
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
@@ -437,6 +444,16 @@ class _UnplannedTile extends StatelessWidget {
     final sport = sportFromWireName(activity.sport);
     final duration =
         activity.elapsedDurationSeconds ?? activity.movingDurationSeconds;
+    final metric = activityMetricLabel(
+      paceSeconds: activity.averagePaceSeconds,
+      paceReferenceMeters: activity.paceReferenceMeters,
+      speedKph: activity.averageSpeedKph,
+      powerWatts: activity.averagePowerWatts,
+    );
+    final details = <String>[
+      if (duration != null) formatMinutesWithUnit(duration),
+      ?metric,
+    ].join(' · ');
     final label = sportLabelFromWireName(activity.sport);
 
     return Padding(
@@ -493,9 +510,9 @@ class _UnplannedTile extends StatelessWidget {
                           ),
                         ],
                       ),
-                      if (duration != null)
+                      if (details.isNotEmpty)
                         Text(
-                          formatMinutesWithUnit(duration),
+                          details,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),

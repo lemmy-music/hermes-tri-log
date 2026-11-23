@@ -19,7 +19,7 @@ void main() {
             jsonDecode(exporter.buildJson(sampleState(), now: now))
                 as Map<String, dynamic>;
 
-        expect(json['schema_version'], '1.1');
+        expect(json['schema_version'], '1.2');
         expect(json['timezone'], 'Europe/Berlin');
         expect(
           RegExp(
@@ -209,7 +209,7 @@ void main() {
     );
 
     test(
-      'JSON-Export enthält updated_at/finalized_at und schema_version 1.1',
+      'JSON-Export enthält updated_at/finalized_at und schema_version 1.2',
       () {
         final state = sampleState(
           journal: <JournalEntry>[
@@ -226,7 +226,7 @@ void main() {
         final json =
             jsonDecode(exporter.buildJson(state, now: now))
                 as Map<String, dynamic>;
-        expect(json['schema_version'], '1.1');
+        expect(json['schema_version'], '1.2');
         final entry =
             (json['journal'] as List<dynamic>).single as Map<String, dynamic>;
         expect(entry['timestamp'], isNotNull);
@@ -338,6 +338,97 @@ void main() {
       expect(byId['j-manuell']!['finalized_automatically'], isFalse);
       expect(byId['j-entwurf']!['finalized_automatically'], isFalse);
       expect(byId['j-entwurf']!['finalized_at'], isNull);
+    });
+  });
+
+  group('Aktivitäts-Kennzahlen (Pace/Geschwindigkeit/Leistung)', () {
+    AppState metricState({List<Activity>? activities}) => AppState(
+      activities:
+          activities ??
+          <Activity>[
+            const Activity(
+              id: 'a-swim',
+              sport: 'swim',
+              startedAt: '2026-11-23T07:00:00+01:00',
+              status: ActivityStatus.completed,
+              elapsedDurationSeconds: 2700,
+              averagePaceSeconds: 135,
+              paceReferenceMeters: 100,
+            ),
+            const Activity(
+              id: 'a-run',
+              sport: 'run',
+              startedAt: '2026-11-23T18:00:00+01:00',
+              status: ActivityStatus.completed,
+              elapsedDurationSeconds: 2400,
+              averagePaceSeconds: 375,
+              paceReferenceMeters: 1000,
+            ),
+            const Activity(
+              id: 'a-bike',
+              sport: 'bike',
+              startedAt: '2026-11-23T12:00:00+01:00',
+              status: ActivityStatus.completed,
+              elapsedDurationSeconds: 3600,
+              averageSpeedKph: 22.4,
+            ),
+            const Activity(
+              id: 'a-lift',
+              sport: 'strength',
+              startedAt: '2026-11-23T20:00:00+01:00',
+              status: ActivityStatus.completed,
+              elapsedDurationSeconds: 1800,
+              averagePowerWatts: 155,
+            ),
+          ],
+    );
+
+    test('Markdown schreibt Pace, km/h und Watt aus – nur wenn gesetzt', () {
+      final markdown = exporter.buildMarkdown(metricState(), now: now);
+      expect(markdown, contains('Ø 2:15/100 m'));
+      expect(markdown, contains('Ø 6:15 min/km'));
+      expect(markdown, contains('Ø 22,4 km/h'));
+      expect(markdown, contains('Ø 155 W'));
+      // Kurzform gehört in die UI, nicht in den Export.
+      expect(markdown, isNot(contains('Ø 6:15/km')));
+
+      final withoutMetrics = exporter.buildMarkdown(
+        metricState(
+          activities: <Activity>[
+            const Activity(
+              id: 'a-plain',
+              sport: 'other',
+              startedAt: '2026-11-23T09:00:00+01:00',
+              status: ActivityStatus.completed,
+              elapsedDurationSeconds: 1200,
+            ),
+          ],
+        ),
+        now: now,
+      );
+      expect(withoutMetrics, contains('Sonstiges · abgeschlossen · 20 min'));
+      expect(withoutMetrics, isNot(contains('km/h')));
+      expect(withoutMetrics, isNot(contains('Ø 1')));
+    });
+
+    test('JSON enthält die neuen Felder und schema_version 1.2', () {
+      final json =
+          jsonDecode(exporter.buildJson(metricState(), now: now))
+              as Map<String, dynamic>;
+      expect(json['schema_version'], '1.2');
+      final activities = (json['activities'] as List<dynamic>)
+          .cast<Map<String, dynamic>>();
+      final byId = <String, Map<String, dynamic>>{
+        for (final activity in activities) activity['id'] as String: activity,
+      };
+      expect(byId['a-swim']!['average_pace_seconds'], 135);
+      expect(byId['a-swim']!['pace_reference_meters'], 100);
+      expect(byId['a-swim']!['average_speed_kph'], isNull);
+      expect(byId['a-run']!['average_pace_seconds'], 375);
+      expect(byId['a-run']!['pace_reference_meters'], 1000);
+      expect(byId['a-bike']!['average_speed_kph'], 22.4);
+      expect(byId['a-bike']!['average_power_watts'], isNull);
+      expect(byId['a-lift']!['average_power_watts'], 155);
     });
   });
 }

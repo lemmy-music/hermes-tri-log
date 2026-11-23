@@ -238,8 +238,14 @@ class ExportService {
       parts.add('Ø HF ${activity.averageHeartRateBpm} bpm');
       hasDetails = true;
     }
-    if (activity.averagePowerWatts != null) {
-      parts.add('Ø ${activity.averagePowerWatts} W');
+    final metric = activityMetricLabelLong(
+      paceSeconds: activity.averagePaceSeconds,
+      paceReferenceMeters: activity.paceReferenceMeters,
+      speedKph: activity.averageSpeedKph,
+      powerWatts: activity.averagePowerWatts,
+    );
+    if (metric != null) {
+      parts.add(metric);
       hasDetails = true;
     }
     if (activity.rpe != null) {

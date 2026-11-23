@@ -16,6 +16,7 @@ void main() {
     String? instructions,
     Map<String, dynamic>? structure,
     List<Map<String, dynamic>>? extraSessions,
+    String sport = 'swim',
   }) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final repository = AppRepository(
@@ -30,7 +31,11 @@ void main() {
             plans: <Map<String, dynamic>>[
               planJson(
                 sessions: <Map<String, dynamic>>[
-                  sessionJson(instructions: instructions, structure: structure),
+                  sessionJson(
+                    sport: sport,
+                    instructions: instructions,
+                    structure: structure,
+                  ),
                   ...?extraSessions,
                 ],
               ),
@@ -49,6 +54,7 @@ void main() {
     String? instructions,
     Map<String, dynamic>? structure,
     List<Map<String, dynamic>>? extraSessions,
+    String sport = 'swim',
     bool tall = false,
   }) async {
     if (tall) {
@@ -62,6 +68,7 @@ void main() {
       instructions: instructions,
       structure: structure,
       extraSessions: extraSessions,
+      sport: sport,
     );
     await tester.pumpWidget(TriLogApp(repository: repository));
     await tester.pumpAndSettle();
@@ -391,5 +398,120 @@ void main() {
     await tester.tap(find.byKey(const Key('planDetailCloseButton')));
     await tester.pumpAndSettle();
     expect(find.text('Planung ansehen'), findsNothing);
+  });
+
+  // ─── Durchschnittspace / -geschwindigkeit je Sportart ─────────────────────
+
+  Future<void> openMore(WidgetTester tester) async {
+    await tester.tap(find.text('Technik'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('moreExpansion')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Laufen: Pace-Feld speichert 6:15 und Karte zeigt Ø 6:15/km', (
+    tester,
+  ) async {
+    final repository = await pumpApp(tester, sport: 'run', tall: true);
+    await openMore(tester);
+
+    expect(find.text('Ø Pace (min/km)'), findsOneWidget);
+    expect(find.byKey(const Key('paceField')), findsOneWidget);
+    expect(find.text('Ø Pace (min/100 m)'), findsNothing);
+
+    await tester.enterText(find.byKey(const Key('paceField')), '6:15');
+    await tester.tap(find.byKey(const Key('saveButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('doneButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Ø 6:15/km'), findsOneWidget);
+    final activity = repository.activityForSession('s1')!;
+    expect(activity.averagePaceSeconds, 375);
+    expect(activity.paceReferenceMeters, 1000);
+  });
+
+  testWidgets(
+    'Schwimmen: Pace-Feld speichert 2:15 und Karte zeigt Ø 2:15/100 m',
+    (tester) async {
+      final repository = await pumpApp(tester, tall: true);
+      await openMore(tester);
+
+      expect(find.text('Ø Pace (min/100 m)'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('paceField')), '2:15');
+      await tester.tap(find.byKey(const Key('saveButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('doneButton')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Ø 2:15/100 m'), findsOneWidget);
+      final activity = repository.activityForSession('s1')!;
+      expect(activity.averagePaceSeconds, 135);
+      expect(activity.paceReferenceMeters, 100);
+    },
+  );
+
+  testWidgets('Rad: Umschalten Watt → km/h leert den Wattwert', (tester) async {
+    final repository = await pumpApp(tester, sport: 'bike', tall: true);
+    await openMore(tester);
+
+    expect(find.byKey(const Key('bikeMetricSegments')), findsOneWidget);
+    expect(find.byKey(const Key('powerField')), findsOneWidget);
+    expect(find.byKey(const Key('speedField')), findsNothing);
+    await tester.enterText(find.byKey(const Key('powerField')), '220');
+
+    await tester.tap(find.text('Geschwindigkeit (km/h)'));
+    await tester.pumpAndSettle();
+
+    // Nur EIN Feld ist sichtbar, der Wattwert wurde geleert.
+    expect(find.byKey(const Key('powerField')), findsNothing);
+    expect(find.byKey(const Key('speedField')), findsOneWidget);
+    expect(find.text('Watt und km/h schließen sich aus'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('speedField')), '22,4');
+    await tester.tap(find.byKey(const Key('saveButton')));
+    await tester.pumpAndSettle();
+
+    var activity = repository.activityForSession('s1')!;
+    expect(activity.averageSpeedKph, 22.4);
+    expect(activity.averagePowerWatts, isNull);
+
+    await tester.tap(find.byKey(const Key('doneButton')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ø 22,4 km/h'), findsOneWidget);
+
+    // Zurück zu Watt: km/h wird geleert, das Wattfeld ist leer.
+    await openMore(tester);
+    expect(find.byKey(const Key('speedField')), findsOneWidget);
+    final speedField = tester.widget<TextField>(
+      find.byKey(const Key('speedField')),
+    );
+    expect(speedField.controller?.text, '22,4');
+    await tester.tap(find.text('Leistung (W)'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('speedField')), findsNothing);
+    final powerField = tester.widget<TextField>(
+      find.byKey(const Key('powerField')),
+    );
+    expect(powerField.controller?.text, isEmpty);
+
+    await tester.tap(find.byKey(const Key('saveButton')));
+    await tester.pumpAndSettle();
+    activity = repository.activityForSession('s1')!;
+    expect(activity.averagePowerWatts, isNull);
+    expect(activity.averageSpeedKph, isNull);
+  });
+
+  testWidgets('Kraft: kein Pace- und kein km/h-Feld, Watt bleibt erlaubt', (
+    tester,
+  ) async {
+    await pumpApp(tester, sport: 'strength', tall: true);
+    await openMore(tester);
+
+    expect(find.textContaining('Ø Pace'), findsNothing);
+    expect(find.byKey(const Key('paceField')), findsNothing);
+    expect(find.byKey(const Key('speedField')), findsNothing);
+    expect(find.byKey(const Key('bikeMetricSegments')), findsNothing);
+    // Watt bleibt wie bisher für alle Sportarten erlaubt.
+    expect(find.byKey(const Key('powerField')), findsOneWidget);
   });
 }
