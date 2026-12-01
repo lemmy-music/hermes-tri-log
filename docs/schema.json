@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/lemmy-music/hermes-tri-log/blob/main/docs/schema.json",
   "title": "Tri-Log Datenformat",
-  "description": "Import- und Exportformat der Tri-Log-App (schema_version 1.2; 1.0 und 1.1 werden weiterhin importiert). Pläne werden als JSON von einer anderen KI geliefert; Exporte enthalten zusätzlich Aktivitäten und Tagebucheinträge. Alle Dauern sind Sekunden, Datumswerte entweder reine Kalendertage (YYYY-MM-DD) oder ISO-8601-Zeitstempel mit Offset. null bedeutet 'nicht erfasst' und ist ausdrücklich nicht 0.",
+  "description": "Import- und Exportformat der Tri-Log-App (schema_version 1.3; 1.0 bis 1.2 werden weiterhin importiert). Pläne werden als JSON von einer anderen KI geliefert; Exporte enthalten zusätzlich Aktivitäten und Tagebucheinträge. Alle Dauern sind Sekunden, Datumswerte entweder reine Kalendertage (YYYY-MM-DD) oder ISO-8601-Zeitstempel mit Offset. null bedeutet 'nicht erfasst' und ist ausdrücklich nicht 0.",
   "type": "object",
   "required": ["schema_version", "timezone", "plans"],
   "additionalProperties": true,
   "properties": {
     "schema_version": {
       "type": "string",
-      "enum": ["1.0", "1.1", "1.2"],
-      "description": "Version des Dokumentformats. Aktuell schreibt die App \"1.2\"; \"1.0\" (ohne updated_at/finalized_at) und \"1.1\" (ohne Pace/Geschwindigkeit) werden beim Import weiterhin akzeptiert."
+      "enum": ["1.0", "1.1", "1.2", "1.3"],
+      "description": "Version des Dokumentformats. Aktuell schreibt die App \"1.3\"; \"1.0\" (ohne updated_at/finalized_at), \"1.1\" (ohne Pace/Geschwindigkeit) und \"1.2\" werden beim Import weiterhin akzeptiert."
     },
     "exported_at": {
       "type": ["string", "null"],
@@ -174,7 +174,7 @@
         },
         "sport": {
           "type": ["string", "null"],
-          "description": "Sportart der Aktivität – vor allem für ungeplante Einheiten. Unbekannte Werte sind nur ein Hinweis und werden unverändert übernommen."
+          "description": "Sportart der Aktivität – für ungeplante Einheiten und für geplante Einheiten mit Status \"deviated\" (dort die tatsächlich absolvierte statt der geplanten Sportart). Unbekannte Werte sind nur ein Hinweis und werden unverändert übernommen."
         },
         "started_at": {
           "type": "string",
@@ -183,8 +183,8 @@
         },
         "status": {
           "type": "string",
-          "enum": ["completed", "partial", "skipped"],
-          "description": "abgeschlossen / teilweise / ausgelassen."
+          "enum": ["completed", "partial", "skipped", "deviated"],
+          "description": "abgeschlossen / teilweise / ausgelassen / geändert (abweichende Einheit, tatsächliche Sportart steht in `sport`)."
         },
         "elapsed_duration_seconds": {
           "type": ["integer", "null"],

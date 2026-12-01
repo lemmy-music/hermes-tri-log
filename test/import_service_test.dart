@@ -149,6 +149,39 @@ void main() {
     );
   });
 
+  test('Status „deviated“ wird akzeptiert (abweichende Sportart)', () {
+    final result = service.parse(
+      documentJson(
+        plans: <Map<String, dynamic>>[planJson()],
+        activities: <Map<String, dynamic>>[
+          activityJson(status: 'deviated', sport: 'bike'),
+        ],
+      ),
+      now: now,
+    );
+    expect(result.errors, isEmpty);
+    final activity = result.activities.single;
+    expect(activity.status, ActivityStatus.deviated);
+    expect(activity.sport, 'bike');
+  });
+
+  test('schema_version 1.3 wird ohne Hinweis akzeptiert', () {
+    final result = service.parse(
+      jsonEncode(<String, dynamic>{
+        'schema_version': '1.3',
+        'timezone': 'Europe/Berlin',
+        'plans': <Map<String, dynamic>>[planJson()],
+        'activities': <Map<String, dynamic>>[
+          activityJson(status: 'deviated', sport: 'bike'),
+        ],
+      }),
+      now: now,
+    );
+    expect(result.hasErrors, isFalse);
+    expect(result.warnings.join(' '), isNot(contains('schema_version')));
+    expect(result.activities.single.status, ActivityStatus.deviated);
+  });
+
   test('negative Dauern sind harte Fehler', () {
     final result = service.parse(
       documentJson(
@@ -269,7 +302,7 @@ void main() {
     final schemaVersion =
         (schema['properties'] as Map<String, dynamic>)['schema_version']
             as Map<String, dynamic>;
-    expect(schemaVersion['enum'], <String>['1.0', '1.1', '1.2']);
+    expect(schemaVersion['enum'], <String>['1.0', '1.1', '1.2', '1.3']);
   });
 
   test('unbekannte Felder werden gezählt und als Hinweis gemeldet', () {

@@ -105,8 +105,10 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
   /// leeren Zustand, wenn [activity] `null` ist).
   void _applyValuesFrom(Activity? activity, {required bool prefillPlan}) {
     _status = activity?.status ?? ActivityStatus.completed;
+    // Die gespeicherte Sportart hat Vorrang – bei „Änderung“ steht dort die
+    // tatsächlich absolvierte Sportart, nicht die geplante.
     _sport =
-        _session?.sport ?? sportFromWireName(activity?.sport) ?? Sport.other;
+        sportFromWireName(activity?.sport) ?? _session?.sport ?? Sport.other;
 
     int? duration = activity?.elapsedDurationSeconds;
     if (duration == null && activity != null) {
@@ -147,21 +149,26 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
 
   // ─── Aktionen ──────────────────────────────────────────────────────────────
 
-  /// Sportwechsel bei ungeplanten Einheiten: Felder, die zur neuen Sportart
-  /// nicht passen, werden geleert – so kann nie ein alter Pace-/km/h-Wert
-  /// unbemerkt mitgespeichert werden.
+  /// Leert Felder, die zur Sportart nicht passen – so kann nie ein alter
+  /// Pace-/km/h-Wert unbemerkt mitgespeichert werden. Ohne `setState`, damit
+  /// Sport- und Statuswechsel dieselbe Logik nutzen können.
+  void _clearFieldsForSport(Sport sport) {
+    if (sport != Sport.swim && sport != Sport.run) {
+      _pace.clear();
+      _paceError = null;
+    }
+    if (sport != Sport.bike) {
+      _speed.clear();
+      _speedError = null;
+      _bikeMetric = _BikeMetric.power;
+    }
+  }
+
+  /// Sportwechsel bei ungeplanten Einheiten und bei Abweichungen.
   void _onSportChanged(Sport sport) {
     setState(() {
       _sport = sport;
-      if (sport != Sport.swim && sport != Sport.run) {
-        _pace.clear();
-        _paceError = null;
-      }
-      if (sport != Sport.bike) {
-        _speed.clear();
-        _speedError = null;
-        _bikeMetric = _BikeMetric.power;
-      }
+      _clearFieldsForSport(sport);
     });
   }
 
@@ -190,6 +197,13 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
       } else if (previous == ActivityStatus.skipped &&
           _duration.text.trim().isEmpty) {
         _duration.text = minutesInputText(_plannedSeconds);
+      }
+      // Abweichung verlassen: zurück zur geplanten Sportart und Felder leeren.
+      if (previous == ActivityStatus.deviated &&
+          status != ActivityStatus.deviated &&
+          _isPlanned) {
+        _sport = _session!.sport;
+        _clearFieldsForSport(_sport);
       }
     });
   }
@@ -276,6 +290,7 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
         plan: widget.planned!.plan,
         session: _session!,
         status: _status,
+        sport: _status == ActivityStatus.deviated ? _sport.wireName : null,
         elapsedDurationSeconds: elapsed,
         movingDurationSeconds: moving,
         distanceMeters: distance,
@@ -311,14 +326,18 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
     final durationLabel = formatMinutesWithUnit(
       activity.elapsedDurationSeconds ?? activity.movingDurationSeconds,
     );
+    final deviationLabel = _isPlanned && _status == ActivityStatus.deviated
+        ? ' · ${_sport.labelDe}'
+        : '';
+    final statusLabel = '${activity.status.shortLabelDe}$deviationLabel';
     setState(() {
       _saved = activity;
       _durationError = null;
       _paceError = null;
       _speedError = null;
       _feedback = durationLabel == '–'
-          ? 'Gespeichert · ${activity.status.shortLabelDe}'
-          : 'Gespeichert · ${activity.status.shortLabelDe} · $durationLabel';
+          ? 'Gespeichert · $statusLabel'
+          : 'Gespeichert · $statusLabel · $durationLabel';
     });
   }
 
@@ -365,6 +384,15 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
         : (_session!.type.trim().isEmpty
               ? _session!.sport.labelDe
               : _session!.type);
+    // „Änderung“ nur bei geplanten Einheiten oder wenn der Status bereits gesetzt ist (Altbestand/Import).
+    final statusOptions = ActivityStatus.values
+        .where(
+          (status) =>
+              status != ActivityStatus.deviated ||
+              _isPlanned ||
+              _status == ActivityStatus.deviated,
+        )
+        .toList();
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -442,20 +470,44 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
                     ],
                     Text('Status', style: theme.textTheme.labelLarge),
                     const SizedBox(height: 6),
-                    SegmentedButton<ActivityStatus>(
+                    Wrap(
                       key: const Key('statusSegments'),
-                      showSelectedIcon: false,
-                      segments: <ButtonSegment<ActivityStatus>>[
-                        for (final status in ActivityStatus.values)
-                          ButtonSegment<ActivityStatus>(
-                            value: status,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: <Widget>[
+                        for (final status in statusOptions)
+                          ChoiceChip(
                             label: Text(status.shortLabelDe),
+                            selected: _status == status,
+                            showCheckmark: false,
+                            onSelected: (selected) {
+                              if (selected) _onStatusChanged(status);
+                            },
                           ),
                       ],
-                      selected: <ActivityStatus>{_status},
-                      onSelectionChanged: (selection) =>
-                          _onStatusChanged(selection.first),
                     ),
+                    if (_isPlanned && _status == ActivityStatus.deviated) ...[
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<Sport>(
+                        key: const Key('deviationSportDropdown'),
+                        initialValue: _sport,
+                        decoration: const InputDecoration(
+                          labelText: 'Stattdessen gemacht',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: <DropdownMenuItem<Sport>>[
+                          for (final sport in Sport.values)
+                            DropdownMenuItem<Sport>(
+                              value: sport,
+                              child: Text(sport.labelDe),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value == null) return;
+                          _onSportChanged(value);
+                        },
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     TextField(
                       key: const Key('durationField'),

@@ -169,8 +169,8 @@ String describeSessionLine(Session session) {
   return buffer.toString();
 }
 
-/// `true`, wenn zu JEDER Sitzung eine Aktivität mit Status „abgeschlossen“
-/// oder „teilweise“ existiert.
+/// `true`, wenn zu JEDER Sitzung eine Aktivität mit Status „abgeschlossen“,
+/// „teilweise“ oder „geändert“ existiert.
 ///
 /// „Ausgelassen“ zählt bewusst NICHT als erfasst: Die Morgen-Übersicht soll
 /// dann weiterhin zeigen, was noch aussteht.
@@ -181,7 +181,8 @@ bool allSessionsRecorded(List<Session> sessions, List<Activity> activities) {
       (activity) =>
           activity.plannedSessionId == session.id &&
           (activity.status == ActivityStatus.completed ||
-              activity.status == ActivityStatus.partial),
+              activity.status == ActivityStatus.partial ||
+              activity.status == ActivityStatus.deviated),
     );
     if (!recorded) return false;
   }

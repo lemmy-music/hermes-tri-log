@@ -225,10 +225,14 @@ class AppRepository extends ChangeNotifier with WidgetsBindingObserver {
   /// Es gibt bewusst höchstens eine primäre Aktivität pro
   /// `planned_session_id`; ein zweiter Aufruf erzeugt kein Duplikat, sondern
   /// überschreibt die bestehende Aktivität (ID und Startzeit bleiben erhalten).
+  ///
+  /// Bei Status [ActivityStatus.deviated] wird die abweichende Sportart über
+  /// [sport] übergeben; ohne Angabe gilt die geplante Sportart der Sitzung.
   Activity saveActivityForSession({
     required Plan plan,
     required Session session,
     required ActivityStatus status,
+    String? sport,
     int? elapsedDurationSeconds,
     int? movingDurationSeconds,
     double? distanceMeters,
@@ -247,7 +251,7 @@ class AppRepository extends ChangeNotifier with WidgetsBindingObserver {
       planId: plan.id,
       planRevision: plan.revision,
       plannedSessionId: session.id,
-      sport: session.sport.wireName,
+      sport: sport ?? session.sport.wireName,
       startedAt: existing?.startedAt ?? startedAt ?? isoWithOffset(_clock()),
       status: status,
       elapsedDurationSeconds: elapsedDurationSeconds,

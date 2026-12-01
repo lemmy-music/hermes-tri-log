@@ -1,14 +1,20 @@
 import '../utils/formats.dart';
 
 /// Version des Dokumentformats (Import/Export/Storage).
-const String kSchemaVersion = '1.2';
+const String kSchemaVersion = '1.3';
 
 /// Versionen, die beim Import weiterhin akzeptiert werden.
 ///
 /// `1.0` kennt weder `updated_at` noch `finalized_at` – solche Einträge gelten
 /// als Altbestand (fehlende Felder = `null`). `1.2` ergänzt Pace und
-/// Durchschnittsgeschwindigkeit an Aktivitäten.
-const Set<String> kAcceptedSchemaVersions = <String>{'1.0', '1.1', '1.2'};
+/// Durchschnittsgeschwindigkeit an Aktivitäten, `1.3` den Status `deviated`
+/// (abweichende Einheit, tatsächliche Sportart steht in `sport`).
+const Set<String> kAcceptedSchemaVersions = <String>{
+  '1.0',
+  '1.1',
+  '1.2',
+  '1.3',
+};
 
 /// Zulässige Referenzdistanzen für `pace_reference_meters`.
 ///
@@ -67,12 +73,13 @@ extension SportX on Sport {
 }
 
 /// Status einer tatsächlich absolvierten Einheit.
-enum ActivityStatus { completed, partial, skipped }
+enum ActivityStatus { completed, partial, skipped, deviated }
 
 const Map<String, ActivityStatus> _statusByWireName = <String, ActivityStatus>{
   'completed': ActivityStatus.completed,
   'partial': ActivityStatus.partial,
   'skipped': ActivityStatus.skipped,
+  'deviated': ActivityStatus.deviated,
 };
 
 ActivityStatus? activityStatusFromWireName(String? name) =>
@@ -83,20 +90,24 @@ extension ActivityStatusX on ActivityStatus {
     ActivityStatus.completed => 'completed',
     ActivityStatus.partial => 'partial',
     ActivityStatus.skipped => 'skipped',
+    ActivityStatus.deviated => 'deviated',
   };
 
   String get labelDe => switch (this) {
     ActivityStatus.completed => 'abgeschlossen',
     ActivityStatus.partial => 'teilweise',
     ActivityStatus.skipped => 'ausgelassen',
+    ActivityStatus.deviated => 'geändert',
   };
 
   /// Kurze Anzeige für Karte, Badge und Sheet („Erledigt“/„Teilweise“/
-  /// „Ausgelassen“). [labelDe] bleibt die ausführliche Form für den Export.
+  /// „Ausgelassen“/„Änderung“). [labelDe] bleibt die ausführliche Form für
+  /// den Export.
   String get shortLabelDe => switch (this) {
     ActivityStatus.completed => 'Erledigt',
     ActivityStatus.partial => 'Teilweise',
     ActivityStatus.skipped => 'Ausgelassen',
+    ActivityStatus.deviated => 'Änderung',
   };
 }
 
@@ -384,8 +395,10 @@ class Activity {
   final int? planRevision;
   final String? plannedSessionId;
 
-  /// Nur für ungeplante Einheiten gesetzt (String, damit unbekannte
-  /// Sport-Werte verlustfrei erhalten bleiben).
+  /// Gilt für ungeplante Einheiten UND für geplante Einheiten mit Status
+  /// [ActivityStatus.deviated]; dort steht die tatsächlich absolvierte
+  /// Sportart statt der geplanten. Sonst entspricht [sport] der geplanten
+  /// Sportart. String, damit unbekannte Werte verlustfrei erhalten bleiben.
   final String? sport;
   final String startedAt;
   final ActivityStatus status;

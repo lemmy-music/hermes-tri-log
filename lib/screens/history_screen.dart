@@ -340,7 +340,12 @@ class _SessionTile extends StatelessWidget {
     final titleColor = future ? muted.withValues(alpha: 0.6) : null;
     final detailColor = future ? muted.withValues(alpha: 0.55) : muted;
     final status = record.status;
-    final planned = 'Plan ${formatMinutesWithUnit(record.plannedSeconds)}';
+    final deviatedSport = record.deviatedSport;
+    final deviationSuffix = deviatedSport == null
+        ? ''
+        : ' · ${deviatedSport.labelDe} (statt ${record.session.sport.labelDe})';
+    final planned =
+        'Plan ${formatMinutesWithUnit(record.plannedSeconds)}$deviationSuffix';
     final actual = record.actualSeconds;
     final delta = record.deltaLabelDe;
     final metric = activityMetricLabel(
@@ -551,6 +556,10 @@ class _StatusBadge extends StatelessWidget {
       ActivityStatus.skipped => (
         theme.colorScheme.surfaceContainerHighest,
         theme.colorScheme.onSurfaceVariant,
+      ),
+      ActivityStatus.deviated => (
+        theme.colorScheme.tertiaryContainer,
+        theme.colorScheme.onTertiaryContainer,
       ),
     };
     return Container(

@@ -123,10 +123,19 @@ void main() {
     );
     expect(field.controller?.text, '45');
     // Vorhandene Aktivität → Status „Erledigt“ ist vorausgewählt.
-    final segmented = tester.widget<SegmentedButton<ActivityStatus>>(
-      find.byKey(const Key('statusSegments')),
-    );
-    expect(segmented.selected.single, ActivityStatus.completed);
+    final chips = tester
+        .widgetList<ChoiceChip>(
+          find.descendant(
+            of: find.byKey(const Key('statusSegments')),
+            matching: find.byType(ChoiceChip),
+          ),
+        )
+        .toList();
+    expect(chips, hasLength(ActivityStatus.values.length));
+    // Geplante Einheiten behalten die Option „Änderung“.
+    expect(find.text('Änderung'), findsOneWidget);
+    final selected = chips.where((chip) => chip.selected).single;
+    expect((selected.label as Text).data, 'Erledigt');
     // Löschen ist nur bei vorhandener Aktivität sichtbar.
     expect(find.byKey(const Key('deleteButton')), findsOneWidget);
   });
@@ -163,6 +172,92 @@ void main() {
       expect(repository.activityForSession('s1')?.elapsedDurationSeconds, 1800);
     },
   );
+
+  testWidgets('„Änderung“ speichert die abweichende Sportart', (tester) async {
+    final repository = await pumpApp(tester, tall: true);
+
+    await tester.tap(find.text('Technik'));
+    await tester.pumpAndSettle();
+
+    // Geplante Einheit, aber noch keine Abweichung → kein Sport-Dropdown.
+    expect(find.byKey(const Key('deviationSportDropdown')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('moreExpansion')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Änderung'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('deviationSportDropdown')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('deviationSportDropdown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rad').last);
+    await tester.pumpAndSettle();
+
+    // Radfelder sind aktiv: km/h eintragen.
+    await tester.tap(find.text('Geschwindigkeit (km/h)'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('speedField')), '22,4');
+    await tester.enterText(find.byKey(const Key('durationField')), '45');
+    await tester.tap(find.byKey(const Key('saveButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Gespeichert · Änderung · Rad'), findsOneWidget);
+    var activity = repository.state.activities.single;
+    expect(activity.status, ActivityStatus.deviated);
+    expect(activity.sport, 'bike');
+    expect(activity.elapsedDurationSeconds, 2700);
+    expect(activity.averageSpeedKph, 22.4);
+
+    // Zurück auf „Erledigt“: Plan-Sport gilt wieder, km/h wird geleert.
+    await tester.tap(find.text('Erledigt'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('deviationSportDropdown')), findsNothing);
+    expect(find.byKey(const Key('speedField')), findsNothing);
+    final paceField = tester.widget<TextField>(
+      find.byKey(const Key('paceField')),
+    );
+    expect(paceField.controller?.text, isEmpty);
+
+    await tester.tap(find.byKey(const Key('saveButton')));
+    await tester.pumpAndSettle();
+
+    activity = repository.state.activities.single;
+    expect(activity.status, ActivityStatus.completed);
+    expect(activity.sport, 'swim');
+    expect(activity.averageSpeedKph, isNull);
+    expect(activity.averagePaceSeconds, isNull);
+  });
+
+  testWidgets('Ungeplante Einheit zeigt kein Abweichungs-Dropdown', (
+    tester,
+  ) async {
+    await pumpApp(tester, withPlan: false);
+
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+
+    List<ChoiceChip> statusChips() => tester
+        .widgetList<ChoiceChip>(
+          find.descendant(
+            of: find.byKey(const Key('statusSegments')),
+            matching: find.byType(ChoiceChip),
+          ),
+        )
+        .toList();
+
+    // Ohne Plan gibt es keinen „Änderung“-Chip, nur die drei übrigen Status.
+    expect(statusChips(), hasLength(ActivityStatus.values.length - 1));
+    expect(find.text('Änderung'), findsNothing);
+
+    await tester.tap(find.text('Teilweise'));
+    await tester.pumpAndSettle();
+
+    final selected = statusChips().where((chip) => chip.selected).single;
+    expect((selected.label as Text).data, 'Teilweise');
+    expect(find.byKey(const Key('deviationSportDropdown')), findsNothing);
+    // Die normale Sport-Auswahl der ungeplanten Einheit bleibt bestehen.
+    expect(find.byKey(const Key('sportDropdown')), findsOneWidget);
+  });
 
   testWidgets('FAB erfasst eine ungeplante Einheit unter „Zusätzlich“', (
     tester,

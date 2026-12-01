@@ -124,6 +124,22 @@ void main() {
       expect(legacy.toJson().containsKey('average_pace_seconds'), isTrue);
     });
 
+    test('Activity: Status deviated überlebt den Wire-Roundtrip', () {
+      final activity = Activity.fromJson(
+        activityJson(status: 'deviated', sport: 'bike'),
+      );
+      expect(activity.status, ActivityStatus.deviated);
+      expect(activity.status.wireName, 'deviated');
+      expect(activity.status.labelDe, 'geändert');
+      expect(activity.status.shortLabelDe, 'Änderung');
+
+      final json =
+          jsonDecode(jsonEncode(activity.toJson())) as Map<String, dynamic>;
+      expect(json['status'], 'deviated');
+      expect(json['sport'], 'bike');
+      expect(Activity.fromJson(json).status, ActivityStatus.deviated);
+    });
+
     test('Activity: Watt und km/h gleichzeitig ist im Modell verboten', () {
       expect(
         () => Activity(
@@ -310,11 +326,14 @@ void main() {
       },
     );
 
-    test('kSchemaVersion ist 1.2, 1.0/1.1 bleiben akzeptiert', () {
-      expect(kSchemaVersion, '1.2');
-      expect(kAcceptedSchemaVersions, containsAll(<String>['1.0', '1.1']));
-      expect(kAcceptedSchemaVersions, hasLength(3));
-      expect(kAcceptedSchemaVersions, contains('1.2'));
+    test('kSchemaVersion ist 1.3, ältere Versionen bleiben akzeptiert', () {
+      expect(kSchemaVersion, '1.3');
+      expect(
+        kAcceptedSchemaVersions,
+        containsAll(<String>['1.0', '1.1', '1.2']),
+      );
+      expect(kAcceptedSchemaVersions, hasLength(4));
+      expect(kAcceptedSchemaVersions, contains('1.3'));
     });
 
     test('AppState enthält alle fünf Top-Level-Felder', () {
@@ -330,7 +349,7 @@ void main() {
           'journal',
         ]),
       );
-      expect(json['schema_version'], '1.2');
+      expect(json['schema_version'], '1.3');
       expect(json['timezone'], 'Europe/Berlin');
       expect(json['exported_at'], isNull);
     });

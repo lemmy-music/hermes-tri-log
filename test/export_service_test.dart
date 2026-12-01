@@ -19,7 +19,7 @@ void main() {
             jsonDecode(exporter.buildJson(sampleState(), now: now))
                 as Map<String, dynamic>;
 
-        expect(json['schema_version'], '1.2');
+        expect(json['schema_version'], '1.3');
         expect(json['timezone'], 'Europe/Berlin');
         expect(
           RegExp(
@@ -226,7 +226,7 @@ void main() {
         final json =
             jsonDecode(exporter.buildJson(state, now: now))
                 as Map<String, dynamic>;
-        expect(json['schema_version'], '1.2');
+        expect(json['schema_version'], '1.3');
         final entry =
             (json['journal'] as List<dynamic>).single as Map<String, dynamic>;
         expect(entry['timestamp'], isNotNull);
@@ -411,11 +411,11 @@ void main() {
       expect(withoutMetrics, isNot(contains('Ø 1')));
     });
 
-    test('JSON enthält die neuen Felder und schema_version 1.2', () {
+    test('JSON enthält die neuen Felder und schema_version 1.3', () {
       final json =
           jsonDecode(exporter.buildJson(metricState(), now: now))
               as Map<String, dynamic>;
-      expect(json['schema_version'], '1.2');
+      expect(json['schema_version'], '1.3');
       final activities = (json['activities'] as List<dynamic>)
           .cast<Map<String, dynamic>>();
       final byId = <String, Map<String, dynamic>>{

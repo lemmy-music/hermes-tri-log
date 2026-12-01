@@ -193,6 +193,36 @@ void main() {
       );
     });
 
+    test('„geändert“ zählt als erledigt und die Ist-Sekunden mit', () {
+      final appState = state(
+        plans: <Plan>[
+          Plan(
+            id: 'p1',
+            revision: 1,
+            title: 'Plan',
+            sessions: <Session>[session(id: 'd', date: '2026-11-23')],
+          ),
+        ],
+        activities: <Activity>[
+          activity(
+            id: 'a1',
+            forSession: 'd',
+            status: ActivityStatus.deviated,
+            elapsed: 2400,
+          ),
+        ],
+      );
+
+      final summary = summarizeHistory(daysFor(appState));
+      expect(summary.completed, 1);
+      expect(summary.partial, 0);
+      expect(summary.skipped, 0);
+      expect(summary.unknown, 0);
+      expect(summary.total, 1);
+      expect(summary.actualSeconds, 2400);
+      expect(summary.countsLabelDe, startsWith('1 erledigt'));
+    });
+
     test('ohne Sitzungen sind alle Zähler 0 und Minuten unbekannt', () {
       final summary = summarizeHistory(daysFor(state()));
       expect(summary.total, 0);

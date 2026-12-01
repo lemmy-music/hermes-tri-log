@@ -30,7 +30,11 @@ class TodayScreen extends StatelessWidget {
     var partial = 0;
     for (final entry in sessions) {
       final status = repository.activityForSession(entry.session.id)?.status;
-      if (status == ActivityStatus.completed) completed++;
+      // Abweichung = Einheit absolviert.
+      if (status == ActivityStatus.completed ||
+          status == ActivityStatus.deviated) {
+        completed++;
+      }
       if (status == ActivityStatus.partial) partial++;
     }
 
@@ -261,6 +265,14 @@ class _SessionCard extends StatelessWidget {
     final title = session.type.trim().isEmpty
         ? session.sport.labelDe
         : session.type;
+    // Bei „Änderung“ steht in activity.sport die tatsächlich absolvierte
+    // Sportart – Icon und Untertitel zeigen sie samt geplantem Vergleich.
+    final deviatedSport = activity?.status == ActivityStatus.deviated
+        ? sportFromWireName(activity?.sport)
+        : null;
+    final sportLabel = deviatedSport == null
+        ? session.sport.labelDe
+        : '${deviatedSport.labelDe} (statt ${session.sport.labelDe})';
 
     void openSheet() =>
         showActivityEntrySheet(context, day: repository.now, planned: entry);
@@ -280,7 +292,7 @@ class _SessionCard extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: Icon(
-                      sportIcon(session.sport),
+                      sportIcon(deviatedSport ?? session.sport),
                       size: 28,
                       color: theme.colorScheme.primary,
                     ),
@@ -299,7 +311,7 @@ class _SessionCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${session.sport.labelDe}'
+                          '$sportLabel'
                           '${entry.plan.title.trim().isEmpty ? '' : ' · ${entry.plan.title}'}',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
@@ -562,6 +574,10 @@ class _StatusBadge extends StatelessWidget {
       ActivityStatus.skipped => (
         theme.colorScheme.surfaceContainerHighest,
         theme.colorScheme.onSurfaceVariant,
+      ),
+      ActivityStatus.deviated => (
+        theme.colorScheme.tertiaryContainer,
+        theme.colorScheme.onTertiaryContainer,
       ),
     };
     return Container(

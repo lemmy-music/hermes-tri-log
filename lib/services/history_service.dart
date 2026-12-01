@@ -114,7 +114,17 @@ class HistorySessionRecord {
   String get title =>
       session.type.trim().isEmpty ? session.sport.labelDe : session.type;
 
-  /// `Erledigt` / `Teilweise` / `Ausgelassen` / `keine Aufzeichnung`.
+  /// Tatsächlich absolvierte Sportart bei Status „geändert“ (`null` sonst).
+  Sport? get deviatedSport {
+    final current = activity;
+    if (current == null || current.status != ActivityStatus.deviated) {
+      return null;
+    }
+    return sportFromWireName(current.sport);
+  }
+
+  /// `Erledigt` / `Teilweise` / `Ausgelassen` / `Änderung` /
+  /// `keine Aufzeichnung`.
   String get statusLabelDe =>
       activity?.status.shortLabelDe ?? kNoRecordingLabelDe;
 
@@ -387,6 +397,9 @@ RangeSummary summarizeHistory(Iterable<HistoryDayRecord> days) {
         case null:
           unknown++;
         case ActivityStatus.completed:
+          completed++;
+        // Abweichung = Einheit absolviert.
+        case ActivityStatus.deviated:
           completed++;
         case ActivityStatus.partial:
           partial++;

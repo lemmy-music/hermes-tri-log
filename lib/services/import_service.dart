@@ -511,7 +511,7 @@ class ImportService {
       } else if (status == null) {
         ctx.error(
           '$where: status "$rawStatus" ist unbekannt '
-          '(erlaubt: completed, partial, skipped).',
+          '(erlaubt: completed, partial, skipped, deviated).',
         );
         valid = false;
       }
