@@ -85,7 +85,15 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
   String? _paceError;
   String? _speedError;
 
+  /// Kalendertag der ungeplanten Einheit (nur dort relevant).
+  late DateTime _date;
+
   bool get _isPlanned => widget.planned != null;
+
+  DateTime get _today {
+    final now = _repository.now;
+    return DateTime(now.year, now.month, now.day);
+  }
 
   Session? get _session => widget.planned?.session;
 
@@ -109,6 +117,13 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
     // tatsächlich absolvierte Sportart, nicht die geplante.
     _sport =
         sportFromWireName(activity?.sport) ?? _session?.sport ?? Sport.other;
+
+    // Kalendertag: gespeicherte Startzeit → übergebener Zeitstempel → Sheet-Tag.
+    final start =
+        DateTime.tryParse(activity?.startedAt ?? '')?.toLocal() ??
+        DateTime.tryParse(widget.startedAt ?? '')?.toLocal() ??
+        widget.day;
+    _date = DateTime(start.year, start.month, start.day);
 
     int? duration = activity?.elapsedDurationSeconds;
     if (duration == null && activity != null) {
@@ -208,6 +223,23 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
     });
   }
 
+  Future<void> _pickDate() async {
+    final today = _today;
+    final earliest = DateTime(today.year - 2, today.month, today.day);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      // Ältere Zusatz-Einheiten (Import) dürfen ihr Datum behalten.
+      firstDate: _date.isBefore(earliest) ? _date : earliest,
+      lastDate: today,
+      helpText: 'Datum wählen',
+      confirmText: 'Übernehmen',
+      cancelText: 'Abbrechen',
+    );
+    if (!mounted || picked == null) return;
+    setState(() => _date = DateTime(picked.year, picked.month, picked.day));
+  }
+
   void _save() {
     final isSkipped = _status == ActivityStatus.skipped;
 
@@ -304,13 +336,26 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
         startedAt: widget.startedAt,
       );
     } else {
+      // Verschieben ändert nur das Kalenderdatum; die Uhrzeit bleibt erhalten.
+      // Neue Einheiten übernehmen die aktuelle Uhrzeit.
+      final now = _repository.now;
+      final time = _saved == null
+          ? now
+          : (DateTime.tryParse(_saved!.startedAt)?.toLocal() ?? now);
+      final startedAt = isoWithOffset(
+        DateTime(
+          _date.year,
+          _date.month,
+          _date.day,
+          time.hour,
+          time.minute,
+          time.second,
+        ),
+      );
       activity = Activity(
         id: _saved?.id ?? _repository.nextActivityId(),
         sport: _sport.wireName,
-        startedAt:
-            _saved?.startedAt ??
-            widget.startedAt ??
-            isoWithOffset(_repository.now),
+        startedAt: startedAt,
         status: _status,
         elapsedDurationSeconds: elapsed,
         movingDurationSeconds: moving,
@@ -333,14 +378,20 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
         ? ' · ${_sport.labelDe}'
         : '';
     final statusLabel = '${activity.status.shortLabelDe}$deviationLabel';
+    // Bei einer Einheit an einem anderen Tag das Datum anhängen.
+    final dateSuffix = !_isPlanned && _date != _today
+        ? ' · ${formatDateGerman(_date)}'
+        : '';
     setState(() {
       _saved = activity;
       _durationError = null;
       _paceError = null;
       _speedError = null;
-      _feedback = durationLabel == '–'
-          ? 'Gespeichert · $statusLabel'
-          : 'Gespeichert · $statusLabel · $durationLabel';
+      _feedback =
+          (durationLabel == '–'
+              ? 'Gespeichert · $statusLabel'
+              : 'Gespeichert · $statusLabel · $durationLabel') +
+          dateSuffix;
     });
   }
 
@@ -420,7 +471,8 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
                           style: theme.textTheme.titleLarge,
                         ),
                         Text(
-                          '${formatDateGerman(widget.day)} · $title',
+                          '${formatDateGerman(_isPlanned ? widget.day : _date)}'
+                          ' · $title',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
@@ -468,6 +520,20 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
                           if (value == null) return;
                           _onSportChanged(value);
                         },
+                      ),
+                      const SizedBox(height: 16),
+                      InkWell(
+                        key: const Key('dateField'),
+                        borderRadius: BorderRadius.circular(4),
+                        onTap: _pickDate,
+                        child: InputDecorator(
+                          decoration: const InputDecoration(
+                            labelText: 'Datum',
+                            border: OutlineInputBorder(),
+                            suffixIcon: Icon(Icons.calendar_today_outlined),
+                          ),
+                          child: Text(formatDateGerman(_date)),
+                        ),
                       ),
                       const SizedBox(height: 16),
                     ],
