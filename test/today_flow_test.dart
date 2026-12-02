@@ -268,7 +268,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Einheit erfassen'), findsOneWidget);
-    expect(find.textContaining('Ungeplante Einheit'), findsOneWidget);
+    expect(find.textContaining('Zusätzliche Einheit'), findsOneWidget);
     await tester.tap(find.byKey(const Key('sportDropdown')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rad').last);
@@ -290,6 +290,104 @@ void main() {
     expect(activity.elapsedDurationSeconds, 2400);
     expect(activity.status.name, 'completed');
   });
+
+  testWidgets('Kopf-Button „+ Einheit“ erfasst eine zusätzliche Einheit', (
+    tester,
+  ) async {
+    final repository = await pumpApp(tester);
+
+    expect(find.byKey(const Key('addUnplannedButton')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('addUnplannedButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Zusätzliche Einheit'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('sportDropdown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Laufen').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('durationField')), '30');
+    await tester.tap(find.byKey(const Key('saveButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('doneButton')));
+    await tester.pumpAndSettle();
+
+    final unplanned = repository.todayUnplannedActivities;
+    expect(unplanned, hasLength(1));
+    expect(unplanned.single.status, ActivityStatus.completed);
+    expect(unplanned.single.sport, 'run');
+    expect(unplanned.single.elapsedDurationSeconds, 1800);
+    expect(find.text('Zusätzlich'), findsOneWidget);
+    expect(find.text('Laufen'), findsWidgets);
+  });
+
+  testWidgets('Tageskopf läuft auf 360 dp Breite nicht über', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await pumpApp(tester);
+
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('addUnplannedButton')), findsOneWidget);
+  });
+
+  testWidgets('Ohne Plan bleibt der Kopf-Button sichtbar und funktioniert', (
+    tester,
+  ) async {
+    final repository = await pumpApp(tester, withPlan: false);
+
+    expect(find.text('Heute keine Einheit geplant.'), findsOneWidget);
+    expect(find.byKey(const Key('addUnplannedButton')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('addUnplannedButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Zusätzliche Einheit'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('durationField')), '20');
+    await tester.tap(find.byKey(const Key('saveButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('doneButton')));
+    await tester.pumpAndSettle();
+
+    expect(repository.todayUnplannedActivities, hasLength(1));
+    expect(find.text('Zusätzlich'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Zusätzliche Einheit ergänzt eine geplante Einheit am selben Tag',
+    (tester) async {
+      final repository = await pumpApp(tester, tall: true);
+
+      await tester.tap(find.byKey(const ValueKey<String>('check-s1')));
+      await tester.pumpAndSettle();
+      expect(repository.state.activities, hasLength(1));
+
+      await tester.tap(find.byKey(const Key('addUnplannedButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('sportDropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Laufen').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('durationField')), '30');
+      await tester.tap(find.byKey(const Key('saveButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('doneButton')));
+      await tester.pumpAndSettle();
+
+      expect(repository.state.activities, hasLength(2));
+      // Die geplante Aktivität bleibt unverändert, kein Duplikat.
+      final planned = repository.activityForSession('s1')!;
+      expect(planned.status, ActivityStatus.completed);
+      expect(planned.elapsedDurationSeconds, 2700);
+      expect(planned.sport, 'swim');
+      final unplanned = repository.todayUnplannedActivities;
+      expect(unplanned, hasLength(1));
+      expect(unplanned.single.sport, 'run');
+      expect(unplanned.single.elapsedDurationSeconds, 1800);
+      expect(find.text('Zusätzlich'), findsOneWidget);
+      expect(find.text('1 von 1 erledigt'), findsOneWidget);
+    },
+  );
 
   // ─── Volle Plan-Beschreibung (Karte + Sheet) ──────────────────────────────
 

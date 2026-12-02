@@ -161,7 +161,7 @@
         },
         "plan_id": {
           "type": ["string", "null"],
-          "description": "ID des zugehörigen Plans, falls die Einheit geplant war."
+          "description": "ID des zugehörigen Plans, falls die Einheit geplant war. Ohne plan_id und planned_session_id ist die Aktivität eine zusätzliche, nicht geplante Einheit (z. B. eine zweite Runde am Abend)."
         },
         "plan_revision": {
           "type": ["integer", "null"],
@@ -170,7 +170,7 @@
         },
         "planned_session_id": {
           "type": ["string", "null"],
-          "description": "ID der zugehörigen geplanten Sitzung."
+          "description": "ID der zugehörigen geplanten Sitzung. Ohne plan_id und planned_session_id ist die Aktivität eine zusätzliche, nicht geplante Einheit (z. B. eine zweite Runde am Abend)."
         },
         "sport": {
           "type": ["string", "null"],

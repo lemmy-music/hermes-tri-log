@@ -42,7 +42,36 @@ class TodayScreen extends StatelessWidget {
       // 96 px unten: Freiraum, damit der FloatingActionButton keine Karte verdeckt.
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
       children: <Widget>[
-        Text(formatDateGerman(today), style: theme.textTheme.headlineSmall),
+        Row(
+          children: <Widget>[
+            // FittedBox statt Ellipsis: das Datum schrumpft auf schmalen
+            // Geräten (360 dp), statt abgeschnitten zu werden.
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  formatDateGerman(today),
+                  maxLines: 1,
+                  style: theme.textTheme.headlineSmall,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Tooltip(
+              message: 'Zusätzliche Einheit erfassen',
+              child: TextButton.icon(
+                key: const Key('addUnplannedButton'),
+                onPressed: () => showActivityEntrySheet(context, day: today),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Einheit'),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 4),
         Text(
           'Geplante Einheiten',

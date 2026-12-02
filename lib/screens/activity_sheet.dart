@@ -307,7 +307,10 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
       activity = Activity(
         id: _saved?.id ?? _repository.nextActivityId(),
         sport: _sport.wireName,
-        startedAt: _saved?.startedAt ?? isoWithOffset(_repository.now),
+        startedAt:
+            _saved?.startedAt ??
+            widget.startedAt ??
+            isoWithOffset(_repository.now),
         status: _status,
         elapsedDurationSeconds: elapsed,
         movingDurationSeconds: moving,
@@ -380,7 +383,7 @@ class _ActivityEntrySheetState extends State<ActivityEntrySheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final title = _session == null
-        ? 'Ungeplante Einheit'
+        ? 'Zusätzliche Einheit'
         : (_session!.type.trim().isEmpty
               ? _session!.sport.labelDe
               : _session!.type);

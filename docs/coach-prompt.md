@@ -47,6 +47,7 @@ Aktivitäten aus einem App-Export tragen optionale Durchschnittswerte. Alle Feld
 - Pace gibt es nur bei `sport: "swim"` und `sport: "run"`; bei `strength` und `other` sind die Felder immer `null`.
 - **`average_speed_kph`** ist die Durchschnittsgeschwindigkeit in km/h (nur Rad). Sie schließt **`average_power_watts`** aus: Watt **oder** km/h, nie beide. Beide sind optional.
 - Im Markdown-Export stehen die Werte ausgeschrieben, z. B. `Ø 6:15 min/km`, `Ø 2:15/100 m`, `Ø 22,4 km/h`, `Ø 155 W`.
+- Aktivitäten ohne `plan_id`/`planned_session_id` sind zusätzliche Einheiten außerhalb des Plans (Zusatzbelastung, kein Ersatz für eine geplante Einheit) und sollen bei der Trainingsanalyse als solche berücksichtigt werden (`sport`, Dauer, RPE).
 
 ## REGELN (verbindlich)
 
