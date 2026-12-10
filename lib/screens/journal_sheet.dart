@@ -47,6 +47,14 @@ class _JournalEntrySheetState extends State<JournalEntrySheet> {
   JournalEntry? _saved;
   String? _feedback;
 
+  /// Kalendertag, den der Editor gerade beschreibt.
+  late DateTime _date;
+
+  DateTime get _today {
+    final now = _repository.now;
+    return DateTime(now.year, now.month, now.day);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -54,6 +62,10 @@ class _JournalEntrySheetState extends State<JournalEntrySheet> {
     _saved = widget.entry;
     _feeling = _saved?.overallFeeling;
     _text.text = _saved?.text ?? '';
+    final reference = DateTime.tryParse(_saved?.timestamp ?? '')?.toLocal();
+    _date = reference == null
+        ? _today
+        : DateTime(reference.year, reference.month, reference.day);
   }
 
   @override
@@ -64,15 +76,13 @@ class _JournalEntrySheetState extends State<JournalEntrySheet> {
 
   // ─── Zustand ───────────────────────────────────────────────────────────────
 
-  /// Eintrag gehört zu heute (neuer Eintrag ohne Zeitstempel zählt als heute).
-  bool get _isToday {
-    final reference = DateTime.tryParse(_saved?.timestamp ?? '')?.toLocal();
-    if (reference == null) return true;
-    final now = _repository.now;
-    return reference.year == now.year &&
-        reference.month == now.month &&
-        reference.day == now.day;
-  }
+  /// Eintrag gehört zu heute.
+  bool get _isToday => _sameDay(_date, _today);
+
+  /// Ungespeicherte Änderungen im Editor?
+  bool get _hasUnsavedChanges =>
+      _text.text.trim() != (_saved?.text ?? '') ||
+      _feeling != _saved?.overallFeeling;
 
   /// „Tagesnotiz“ für heute, sonst „Tagebucheintrag“.
   String get _title => _isToday ? 'Tagesnotiz' : 'Tagebucheintrag';
@@ -81,14 +91,31 @@ class _JournalEntrySheetState extends State<JournalEntrySheet> {
   ///
   /// [finalizedAt] setzt den Abschluss neu; mit [keepFinalized] bleibt der
   /// bisherige Abschluss-Zeitpunkt unangetastet (normales Speichern eines
-  /// abgeschlossenen Eintrags).
+  /// abgeschlossenen Eintrags). Die Uhrzeit kommt vom bestehenden Eintrag,
+  /// neue Einträge übernehmen die aktuelle Uhrzeit.
   JournalEntry _buildEntry({String? finalizedAt, bool keepFinalized = false}) {
-    final nowIso = isoWithOffset(_repository.now);
+    final now = _repository.now;
+    final savedLocal = DateTime.tryParse(_saved?.timestamp ?? '')?.toLocal();
+    final time = savedLocal ?? now;
+    // Unveränderter Tag: den gespeicherten Zeitstempel exakt übernehmen.
+    // Verschobener Tag: nur das Kalenderdatum ersetzen, Uhrzeit bleibt.
+    final timestamp = savedLocal != null && _sameDay(_date, savedLocal)
+        ? _saved!.timestamp
+        : isoWithOffset(
+            DateTime(
+              _date.year,
+              _date.month,
+              _date.day,
+              time.hour,
+              time.minute,
+              time.second,
+            ),
+          );
     final text = _text.text.trim();
     return JournalEntry(
       id: _saved?.id ?? _repository.nextJournalEntryId(),
-      timestamp: _saved?.timestamp ?? nowIso,
-      updatedAt: nowIso,
+      timestamp: timestamp,
+      updatedAt: isoWithOffset(now),
       finalizedAt: keepFinalized ? _saved?.finalizedAt : finalizedAt,
       finalizedAutomatically: keepFinalized
           ? (_saved?.finalizedAutomatically ?? false)
@@ -98,6 +125,74 @@ class _JournalEntrySheetState extends State<JournalEntrySheet> {
     );
   }
 
+  /// Datumsauswahl im Kopf; ein Tageswechsel lädt den vorhandenen Eintrag des
+  /// Ziels oder startet dort einen neuen.
+  Future<void> _pickDate() async {
+    final today = _today;
+    final earliest = DateTime(today.year - 2, today.month, today.day);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      // Ältere Einträge (Import) dürfen ihr Datum behalten.
+      firstDate: _date.isBefore(earliest) ? _date : earliest,
+      lastDate: today,
+      helpText: 'Datum wählen',
+      confirmText: 'Übernehmen',
+      cancelText: 'Abbrechen',
+    );
+    if (!mounted || picked == null) return;
+    final target = DateTime(picked.year, picked.month, picked.day);
+    if (_sameDay(target, _date)) return;
+
+    // Kein stiller Datenverlust beim Tageswechsel.
+    if (_hasUnsavedChanges) {
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Tag wechseln?'),
+          content: const Text(
+            'Der aktuelle Eintrag hat ungespeicherte Änderungen. Trotzdem '
+            'wechseln?',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Abbrechen'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Wechseln'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || proceed != true) return;
+    }
+    _switchToDate(target);
+  }
+
+  /// Übernimmt den gewählten Kalendertag in den Editor.
+  ///
+  /// Es gibt pro Tag genau einen Eintrag: Ein vorhandener Eintrag am Zieltag
+  /// wird geladen. Ein neuer Editor beginnt am Zieltag leer; ein bereits
+  /// geladener Eintrag wandert mit Inhalt und Uhrzeit auf den neuen Tag.
+  void _switchToDate(DateTime target) {
+    final existing = _repository.latestJournalEntryForDate(target);
+    setState(() {
+      _date = target;
+      if (existing != null && existing.id != _saved?.id) {
+        _saved = existing;
+        _feeling = existing.overallFeeling;
+        _text.text = existing.text ?? '';
+        _feedback = 'Eintrag vom ${formatDateGerman(target)} geladen';
+      } else if (existing == null && _saved == null) {
+        _feeling = null;
+        _text.clear();
+        _feedback = 'Neuer Eintrag für ${formatDateGerman(target)}';
+      }
+    });
+  }
+
   // ─── Aktionen ──────────────────────────────────────────────────────────────
 
   void _save() {
@@ -105,11 +200,14 @@ class _JournalEntrySheetState extends State<JournalEntrySheet> {
       _buildEntry(keepFinalized: true),
     );
     final feelingLabel = formatPercent(stored.overallFeeling);
+    final dateSuffix = _isToday ? '' : ' · ${formatDateGerman(_date)}';
     setState(() {
       _saved = stored;
-      _feedback = feelingLabel == '–'
-          ? 'Gespeichert · Gesamtbefinden nicht angegeben'
-          : 'Gespeichert · Gesamtbefinden $feelingLabel';
+      _feedback =
+          (feelingLabel == '–'
+              ? 'Gespeichert · Gesamtbefinden nicht angegeben'
+              : 'Gespeichert · Gesamtbefinden $feelingLabel') +
+          dateSuffix;
     });
   }
 
@@ -170,10 +268,10 @@ class _JournalEntrySheetState extends State<JournalEntrySheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final reference = DateTime.tryParse(_saved?.timestamp ?? '')?.toLocal();
-    final subtitle = reference != null
-        ? '${formatDateGerman(reference)} · ${formatTime(reference)}'
-        : formatDateGerman(_repository.now);
+    final referenceTime = DateTime.tryParse(_saved?.timestamp ?? '')?.toLocal();
+    final subtitle =
+        '${formatDateGerman(_date)} · '
+        '${formatTime(referenceTime ?? _repository.now)}';
     final finalized = _saved?.finalizedLocal;
     final lastChanged = _saved?.lastChangedLocal;
     final autoFinalizedHint =
@@ -200,10 +298,37 @@ class _JournalEntrySheetState extends State<JournalEntrySheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(_title, style: theme.textTheme.titleLarge),
-                        Text(
-                          subtitle,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                        Tooltip(
+                          message: 'Datum ändern',
+                          child: InkWell(
+                            key: const Key('journalDateField'),
+                            borderRadius: BorderRadius.circular(4),
+                            onTap: _pickDate,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Flexible(
+                                    child: Text(
+                                      subtitle,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(
+                                    Icons.calendar_today_outlined,
+                                    size: 14,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                         // Dezent im Kopf: der Abschluss kam von der App, nicht
@@ -300,25 +425,24 @@ class _JournalEntrySheetState extends State<JournalEntrySheet> {
                 ),
               ),
             ),
-            // „Wieder öffnen“ auch für vergangene (automatisch) abgeschlossene
-            // Einträge – der Abschluss ist immer korrigierbar.
-            if (_isToday || finalized != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-                child: finalized == null
-                    ? OutlinedButton.icon(
-                        key: const Key('journalFinalizeButton'),
-                        onPressed: _finalize,
-                        icon: const Icon(Icons.task_alt),
-                        label: const Text('Tag abschließen'),
-                      )
-                    : OutlinedButton.icon(
-                        key: const Key('journalReopenButton'),
-                        onPressed: _reopen,
-                        icon: const Icon(Icons.lock_open),
-                        label: const Text('Wieder öffnen'),
-                      ),
-              ),
+            // Abschließen ist für jeden Entwurf möglich (auch rückdatiert);
+            // abgeschlossene Einträge lassen sich immer wieder öffnen.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+              child: finalized == null
+                  ? OutlinedButton.icon(
+                      key: const Key('journalFinalizeButton'),
+                      onPressed: _finalize,
+                      icon: const Icon(Icons.task_alt),
+                      label: const Text('Tag abschließen'),
+                    )
+                  : OutlinedButton.icon(
+                      key: const Key('journalReopenButton'),
+                      onPressed: _reopen,
+                      icon: const Icon(Icons.lock_open),
+                      label: const Text('Wieder öffnen'),
+                    ),
+            ),
             if (_feedback != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
@@ -390,6 +514,9 @@ class _JournalEntrySheetState extends State<JournalEntrySheet> {
     );
   }
 }
+
+bool _sameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
 
 bool _sameMinute(DateTime a, DateTime b) =>
     a.year == b.year &&
