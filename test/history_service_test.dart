@@ -701,6 +701,141 @@ void main() {
       expect(indexOfTodayRow(rows), -1);
     });
   });
+
+  group('Vergessene Einheiten', () {
+    test('zählt vergangene, unbewertete, nicht-optionale Einheit', () {
+      final appState = state(
+        plans: <Plan>[
+          Plan(
+            id: 'p1',
+            revision: 1,
+            title: 'Plan',
+            sessions: <Session>[session(id: 's1', date: '2026-11-20')],
+          ),
+        ],
+      );
+
+      expect(countForgottenSessions(state: appState, today: today), 1);
+      final day = daysFor(appState).first;
+      expect(day.dateIso, '2026-11-20');
+      expect(day.forgottenCount, 1);
+      expect(day.hasForgotten, isTrue);
+      expect(day.sessions.single.isForgotten, isTrue);
+    });
+
+    test('heute und Zukunft zählen nicht', () {
+      final appState = state(
+        plans: <Plan>[
+          Plan(
+            id: 'p1',
+            revision: 1,
+            title: 'Plan',
+            sessions: <Session>[
+              session(id: 'heute', date: '2026-11-23'),
+              session(id: 'morgen', date: '2026-11-24'),
+            ],
+          ),
+        ],
+      );
+
+      expect(countForgottenSessions(state: appState, today: today), 0);
+      final days = daysFor(appState);
+      expect(days.every((d) => !d.hasForgotten), isTrue);
+      // Der heutige Tag kennt keinen Forgotten-Zähler.
+      final heute = days.firstWhere((d) => d.isToday);
+      expect(heute.forgottenCount, 0);
+    });
+
+    test('`optional` zählt nicht', () {
+      final appState = state(
+        plans: <Plan>[
+          Plan(
+            id: 'p1',
+            revision: 1,
+            title: 'Plan',
+            sessions: <Session>[
+              session(id: 'frei', date: '2026-11-20', optional: true),
+            ],
+          ),
+        ],
+      );
+
+      expect(countForgottenSessions(state: appState, today: today), 0);
+      final record = daysFor(appState).first.sessions.single;
+      expect(record.isUnknown, isTrue);
+      expect(record.isForgotten, isFalse);
+    });
+
+    test('vorhandene Aktivität zählt nicht (auch „ausgelassen“)', () {
+      final appState = state(
+        plans: <Plan>[
+          Plan(
+            id: 'p1',
+            revision: 1,
+            title: 'Plan',
+            sessions: <Session>[
+              session(id: 'done', date: '2026-11-20'),
+              session(id: 'skip', date: '2026-11-21'),
+            ],
+          ),
+        ],
+        activities: <Activity>[
+          activity(id: 'a1', forSession: 'done', elapsed: 2700),
+          activity(
+            id: 'a2',
+            forSession: 'skip',
+            status: ActivityStatus.skipped,
+          ),
+        ],
+      );
+
+      expect(countForgottenSessions(state: appState, today: today), 0);
+      expect(daysFor(appState).every((d) => !d.hasForgotten), isTrue);
+    });
+
+    test('nur die neueste Plan-Revision zählt', () {
+      final appState = state(
+        plans: <Plan>[
+          Plan(
+            id: 'p1',
+            revision: 1,
+            title: 'alt',
+            sessions: <Session>[session(id: 'alt', date: '2026-11-20')],
+          ),
+          Plan(
+            id: 'p1',
+            revision: 2,
+            title: 'neu',
+            sessions: <Session>[session(id: 'neu', date: '2026-11-21')],
+          ),
+        ],
+      );
+
+      expect(countForgottenSessions(state: appState, today: today), 1);
+      expect(daysFor(appState).map((d) => d.dateIso), <String>[
+        '2026-11-21',
+        '2026-11-23',
+      ]);
+    });
+
+    test('Aktivitäten ohne Sitzungsbezug zählen nicht', () {
+      final appState = state(
+        plans: <Plan>[
+          Plan(
+            id: 'p1',
+            revision: 1,
+            title: 'Plan',
+            sessions: <Session>[session(id: 's1', date: '2026-11-20')],
+          ),
+        ],
+        activities: <Activity>[
+          activity(id: 'frei', startedAt: '2026-11-20T07:30:00+01:00'),
+        ],
+      );
+
+      expect(countForgottenSessions(state: appState, today: today), 1);
+    });
+  });
 }
 
 /// `YYYY-MM-DD` für einen Tag relativ zu [date] (ohne Zeitzonen-Fallen).

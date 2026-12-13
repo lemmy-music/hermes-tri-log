@@ -177,6 +177,11 @@ class AppRepository extends ChangeNotifier with WidgetsBindingObserver {
 
   List<TodaySession> get todaySessions => sessionsForDate(_clock());
 
+  /// Anzahl vergessener Einheiten (Vergangenheit, ohne Eintrag, nicht
+  /// `optional`) – Badge an der Verlauf-Registerkarte.
+  int get forgottenSessionCount =>
+      countForgottenSessions(state: _state, today: _clock());
+
   // ─── Aktivitäten (Erfassen / Abhaken) ──────────────────────────────────────
 
   /// Neue, garantiert noch nicht verwendete Aktivitäts-ID.

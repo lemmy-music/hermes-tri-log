@@ -218,6 +218,20 @@ class _DayHeader extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
+            if (day.hasForgotten) ...<Widget>[
+              const SizedBox(width: 6),
+              Tooltip(
+                message: day.forgottenCount == 1
+                    ? 'Einheit ohne Eintrag'
+                    : '${day.forgottenCount} Einheiten ohne Eintrag',
+                child: Icon(
+                  Icons.error_outline,
+                  key: ValueKey<String>('history-forgot-${day.dateIso}'),
+                  size: 16,
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ],
             if (day.isToday) ...<Widget>[
               const SizedBox(width: 8),
               Container(

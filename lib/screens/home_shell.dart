@@ -25,6 +25,8 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final repository = context.watch<AppRepository>();
     final warning = repository.storageWarning;
+    final errorColor = Theme.of(context).colorScheme.error;
+    final hasForgotten = repository.forgottenSessionCount > 0;
 
     return Scaffold(
       appBar: AppBar(
@@ -70,23 +72,34 @@ class _HomeShellState extends State<HomeShell> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (index) => setState(() => _index = index),
-        destinations: const <NavigationDestination>[
-          NavigationDestination(
+        destinations: <NavigationDestination>[
+          const NavigationDestination(
             icon: Icon(Icons.today_outlined),
             selectedIcon: Icon(Icons.today),
             label: 'Heute',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.book_outlined),
             selectedIcon: Icon(Icons.book),
             label: 'Tagebuch',
           ),
           NavigationDestination(
-            icon: Icon(Icons.insights_outlined),
-            selectedIcon: Icon(Icons.insights),
+            icon: Badge(
+              key: const Key('historyNavBadge'),
+              isLabelVisible: hasForgotten,
+              smallSize: 8,
+              backgroundColor: errorColor,
+              child: const Icon(Icons.insights_outlined),
+            ),
+            selectedIcon: Badge(
+              isLabelVisible: hasForgotten,
+              smallSize: 8,
+              backgroundColor: errorColor,
+              child: const Icon(Icons.insights),
+            ),
             label: 'Verlauf',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.storage_outlined),
             selectedIcon: Icon(Icons.storage),
             label: 'Daten',

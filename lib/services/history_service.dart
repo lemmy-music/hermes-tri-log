@@ -102,6 +102,10 @@ class HistorySessionRecord {
   /// Keine Aufzeichnung vorhanden → Status unbekannt.
   bool get isUnknown => activity == null;
 
+  /// Geplante, nicht `optional` Einheit ohne jede Aufzeichnung. Ob der Tag
+  /// überhaupt in der Vergangenheit liegt, entscheidet [HistoryDayRecord].
+  bool get isForgotten => activity == null && !session.optional;
+
   ActivityStatus? get status => activity?.status;
 
   int? get plannedSeconds => session.plannedDurationSeconds;
@@ -172,6 +176,16 @@ class HistoryDayRecord {
   /// Mindestens ein Tagebucheintrag des Tages ist abgeschlossen
   /// (`finalized_at` gesetzt) – kleines Häkchen im Tageskopf.
   bool get hasFinalizedJournal => journal.any((entry) => entry.isFinalized);
+
+  /// Vergessene Einheiten des Tages: geplant, nicht `optional`, ohne
+  /// Aufzeichnung – nur für Tage in der Vergangenheit (heute ist noch offen,
+  /// Zukunft ist nur geplant).
+  int get forgottenCount => (!isFuture && !isToday)
+      ? sessions.where((record) => record.isForgotten).length
+      : 0;
+
+  /// Mindestens eine vergessene Einheit → rotes Ausrufezeichen im Tageskopf.
+  bool get hasForgotten => forgottenCount > 0;
 
   bool get hasContent =>
       sessions.isNotEmpty || unplanned.isNotEmpty || journal.isNotEmpty;
@@ -328,6 +342,37 @@ List<HistoryDayRecord> buildHistoryDays({
     );
   }
   return days;
+}
+
+/// Zählt „vergessene“ Einheiten: geplante Sitzungen mit Datum **vor** [today],
+/// für die keine Aktivität existiert und die nicht `optional` sind.
+///
+/// Heute zählt nicht (noch nicht vergessen), Zukunft auch nicht (nur geplant).
+/// 1:1-Regel wie in [buildHistoryDays]: die erste Aktivität je
+/// `plannedSessionId` zählt, Aktivitäten ohne Sitzungsbezug zählen nicht.
+/// Reine Funktion ohne Seiteneffekte.
+int countForgottenSessions({required AppState state, required DateTime today}) {
+  final todayDay = DateTime(today.year, today.month, today.day);
+
+  final activityBySessionId = <String, Activity>{};
+  for (final activity in state.activities) {
+    final sessionId = activity.plannedSessionId;
+    if (sessionId == null || sessionId.isEmpty) continue;
+    activityBySessionId.putIfAbsent(sessionId, () => activity);
+  }
+
+  var count = 0;
+  for (final plan in state.latestPlans) {
+    for (final session in plan.sessions) {
+      if (session.optional) continue;
+      final date = parseIsoDate(session.date);
+      if (date == null) continue;
+      if (!date.isBefore(todayDay)) continue;
+      if (activityBySessionId.containsKey(session.id)) continue;
+      count++;
+    }
+  }
+  return count;
 }
 
 /// Geplante Sitzungen der nächsten [dayCount] Kalendertage (heute+1 … heute+n),
