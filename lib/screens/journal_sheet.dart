@@ -41,6 +41,7 @@ class JournalEntrySheet extends StatefulWidget {
 class _JournalEntrySheetState extends State<JournalEntrySheet> {
   late final AppRepository _repository;
   final TextEditingController _text = TextEditingController();
+  final FocusNode _textFocus = FocusNode();
 
   /// `null` = nicht angegeben (NICHT 0).
   int? _feeling;
@@ -66,12 +67,31 @@ class _JournalEntrySheetState extends State<JournalEntrySheet> {
     _date = reference == null
         ? _today
         : DateTime(reference.year, reference.month, reference.day);
+    _textFocus.addListener(_onTextFieldFocusChanged);
   }
 
   @override
   void dispose() {
+    _textFocus.removeListener(_onTextFieldFocusChanged);
+    _textFocus.dispose();
     _text.dispose();
     super.dispose();
+  }
+
+  /// Sorgt dafür, dass das Textfeld beim Fokussieren sichtbar wird (die
+  /// eingeblendete Tastatur verkleinert den Sheet-Bereich).
+  void _onTextFieldFocusChanged() {
+    if (!_textFocus.hasFocus) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final fieldContext = _textFocus.context;
+      if (fieldContext == null) return;
+      Scrollable.ensureVisible(
+        fieldContext,
+        duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+      );
+    });
   }
 
   // ─── Zustand ───────────────────────────────────────────────────────────────
@@ -201,6 +221,8 @@ class _JournalEntrySheetState extends State<JournalEntrySheet> {
     );
     final feelingLabel = formatPercent(stored.overallFeeling);
     final dateSuffix = _isToday ? '' : ' · ${formatDateGerman(_date)}';
+    // Tastatur schließen: danach ist das ganze Sheet inkl. Feedback sichtbar.
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _saved = stored;
       _feedback =
@@ -214,6 +236,7 @@ class _JournalEntrySheetState extends State<JournalEntrySheet> {
   /// „Tag abschließen“: speichert den aktuellen Stand und setzt `finalized_at`.
   void _finalize() {
     final stored = _repository.finalizeJournalEntry(_buildEntry());
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _saved = stored;
       _feedback = 'Tag abgeschlossen um ${formatTime(stored.finalizedLocal!)}';
@@ -223,6 +246,7 @@ class _JournalEntrySheetState extends State<JournalEntrySheet> {
   /// „Wieder öffnen“: `finalized_at` zurück auf `null`, Eintrag bleibt.
   void _reopen() {
     final stored = _repository.reopenJournalEntry(_buildEntry());
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _saved = stored;
       _feedback = 'Wieder geöffnet – der Eintrag bleibt als Entwurf erhalten.';
@@ -255,6 +279,7 @@ class _JournalEntrySheetState extends State<JournalEntrySheet> {
     if (!mounted || confirmed != true) return;
 
     _repository.deleteJournalEntry(saved.id);
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _saved = null;
       _feeling = null;
@@ -268,6 +293,9 @@ class _JournalEntrySheetState extends State<JournalEntrySheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // Bildschirmtastatur offen (v. a. Mobile Web): dann alles Nicht-Notwendige
+    // ausblenden, damit das Textfeld den freien Platz bekommt.
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final referenceTime = DateTime.tryParse(_saved?.timestamp ?? '')?.toLocal();
     final subtitle =
         '${formatDateGerman(_date)} · '
@@ -359,14 +387,17 @@ class _JournalEntrySheetState extends State<JournalEntrySheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    _FeelingField(
-                      value: _feeling,
-                      onChanged: (value) => setState(() => _feeling = value),
-                    ),
-                    const SizedBox(height: 8),
+                    if (!keyboardOpen) ...<Widget>[
+                      _FeelingField(
+                        value: _feeling,
+                        onChanged: (value) => setState(() => _feeling = value),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     TextField(
                       key: const Key('journalTextField'),
                       controller: _text,
+                      focusNode: _textFocus,
                       minLines: 3,
                       maxLines: 8,
                       textInputAction: TextInputAction.newline,
@@ -378,48 +409,50 @@ class _JournalEntrySheetState extends State<JournalEntrySheet> {
                         border: OutlineInputBorder(),
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Den Tag über ergänzen und speichern; abends als '
-                      'Tagesnotiz abschließen. Einträge werden mit exportiert '
-                      'und stehen dem Coach als Kontext zur Verfügung.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                    if (!keyboardOpen) ...<Widget>[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Den Tag über ergänzen und speichern; abends als '
+                        'Tagesnotiz abschließen. Einträge werden mit exportiert '
+                        'und stehen dem Coach als Kontext zur Verfügung.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                    if (finalized != null) ...<Widget>[
-                      const SizedBox(height: 10),
-                      Container(
-                        key: const Key('journalFinalizedNotice'),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surfaceContainerHighest
-                              .withValues(alpha: 0.6),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            Icon(
-                              Icons.task_alt,
-                              size: 18,
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Abgeschlossen um ${formatTime(finalized)}'
-                                '${lastChanged != null && !_sameMinute(lastChanged, finalized) ? ' · zuletzt geändert ${formatTime(lastChanged)}' : ''}',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
+                      if (finalized != null) ...<Widget>[
+                        const SizedBox(height: 10),
+                        Container(
+                          key: const Key('journalFinalizedNotice'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerHighest
+                                .withValues(alpha: 0.6),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              Icon(
+                                Icons.task_alt,
+                                size: 18,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Abgeschlossen um ${formatTime(finalized)}'
+                                  '${lastChanged != null && !_sameMinute(lastChanged, finalized) ? ' · zuletzt geändert ${formatTime(lastChanged)}' : ''}',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ],
                 ),
@@ -427,23 +460,24 @@ class _JournalEntrySheetState extends State<JournalEntrySheet> {
             ),
             // Abschließen ist für jeden Entwurf möglich (auch rückdatiert);
             // abgeschlossene Einträge lassen sich immer wieder öffnen.
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-              child: finalized == null
-                  ? OutlinedButton.icon(
-                      key: const Key('journalFinalizeButton'),
-                      onPressed: _finalize,
-                      icon: const Icon(Icons.task_alt),
-                      label: const Text('Tag abschließen'),
-                    )
-                  : OutlinedButton.icon(
-                      key: const Key('journalReopenButton'),
-                      onPressed: _reopen,
-                      icon: const Icon(Icons.lock_open),
-                      label: const Text('Wieder öffnen'),
-                    ),
-            ),
-            if (_feedback != null)
+            if (!keyboardOpen)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                child: finalized == null
+                    ? OutlinedButton.icon(
+                        key: const Key('journalFinalizeButton'),
+                        onPressed: _finalize,
+                        icon: const Icon(Icons.task_alt),
+                        label: const Text('Tag abschließen'),
+                      )
+                    : OutlinedButton.icon(
+                        key: const Key('journalReopenButton'),
+                        onPressed: _reopen,
+                        icon: const Icon(Icons.lock_open),
+                        label: const Text('Wieder öffnen'),
+                      ),
+              ),
+            if (!keyboardOpen && _feedback != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
                 child: Container(

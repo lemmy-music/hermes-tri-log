@@ -29,6 +29,119 @@
   <script src="flutter_bootstrap.js" async></script>
 
   <!--
+    Schwarzer Bildschirm nach langer Inaktivität: Liegt der Tab bzw. die
+    installierte PWA lange im Hintergrund, verwirft der Browser den
+    WebGL-Kontext, in den CanvasKit rendert (oder stellt die Seite aus dem
+    bfcache mit totem Kontext wieder her). Flutter Web erholt sich davon
+    nicht, die Seite bleibt schwarz – bisher half nur ein manuelles Neuladen.
+    Deshalb: Kontextverlust erkennen und die Seite automatisch einmal neu
+    laden, sobald sie wieder sichtbar ist. Eine Schleifensperre über
+    sessionStorage verhindert mehrfaches Neuladen kurz hintereinander.
+  -->
+  <script>
+    (function () {
+      var STORAGE_KEY = 'tri-log-webgl-reloaded-at';
+      var RELOAD_GUARD_MS = 5000; // Mindestabstand zwischen Auto-Reloads
+      var contextLost = false;
+      var reloadPending = false;
+
+      // Wurde in den letzten Sekunden schon automatisch neu geladen?
+      function recentlyReloaded() {
+        try {
+          var last = Number(sessionStorage.getItem(STORAGE_KEY) || 0);
+          return Date.now() - last < RELOAD_GUARD_MS;
+        } catch (error) {
+          return false;
+        }
+      }
+
+      // Genau einmal neu laden – mit Schleifensperre und Hinweis in der Konsole.
+      function reloadOnceIfAllowed() {
+        reloadPending = false;
+        if (recentlyReloaded()) {
+          console.warn(
+            'Tri-Log: WebGL-Kontextverlust erkannt, automatisches Neuladen ' +
+              'übersprungen (Seite wurde gerade erst neu geladen).'
+          );
+          return;
+        }
+        try {
+          sessionStorage.setItem(STORAGE_KEY, String(Date.now()));
+        } catch (error) {
+          // Ohne sessionStorage bleibt nur der Reload selbst.
+        }
+        window.location.reload();
+      }
+
+      // Sichtbar → sofort neu laden; im Hintergrund warten, bis der Tab
+      // (oder die PWA) wieder in den Vordergrund kommt.
+      function requestReload() {
+        if (document.visibilityState === 'visible') {
+          reloadOnceIfAllowed();
+        } else {
+          reloadPending = true;
+        }
+      }
+
+      function isAnyCanvasContextLost() {
+        var canvases = document.getElementsByTagName('canvas');
+        for (var i = 0; i < canvases.length; i++) {
+          try {
+            var gl =
+              canvases[i].getContext('webgl2') || canvases[i].getContext('webgl');
+            if (gl && gl.isContextLost && gl.isContextLost()) {
+              return true;
+            }
+          } catch (error) {
+            // Kontext nicht abfragbar (z. B. bereits entsorgt) → ignorieren.
+          }
+        }
+        return false;
+      }
+
+      // Kontextverlust im Capture-Phase-Listener abfangen (das Event steigt
+      // nicht auf, trifft also nur das Canvas selbst).
+      document.addEventListener(
+        'webglcontextlost',
+        function (event) {
+          if (event.target && event.target.tagName === 'CANVAS') {
+            contextLost = true;
+            requestReload();
+          }
+        },
+        true
+      );
+
+      // Zurück aus dem Hintergrund: gespeicherten oder aktuell verlorenen
+      // Kontext prüfen und ggf. neu laden.
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState !== 'visible') {
+          return;
+        }
+        if (reloadPending) {
+          reloadOnceIfAllowed();
+          return;
+        }
+        if (contextLost || isAnyCanvasContextLost()) {
+          contextLost = true;
+          reloadOnceIfAllowed();
+        }
+      });
+
+      // Wiederherstellung aus dem bfcache: der alte WebGL-Kontext ist tot.
+      window.addEventListener('pageshow', function (event) {
+        if (!event.persisted) {
+          return;
+        }
+        if (contextLost || isAnyCanvasContextLost()) {
+          contextLost = true;
+          reloadOnceIfAllowed();
+        }
+      });
+    })();
+  </script>
+
+  <!--
     Eigener Service Worker: Offline-Betrieb nach dem ersten Aufruf und
     echte PWA-Installation (WebAPK). Flutters Stub-Worker wird in
     flutter_bootstrap.js bewusst nicht registriert (siehe web/sw.js).

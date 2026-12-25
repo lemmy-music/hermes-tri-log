@@ -560,4 +560,58 @@ void main() {
       expect(find.text('automatisch abgeschlossen'), findsNothing);
     },
   );
+
+  testWidgets(
+    'Offene Tastatur blendet Slider/Abschließen aus; Speichern gibt den Fokus frei',
+    (tester) async {
+      await pumpApp(tester);
+      await openJournalTab(tester);
+      await tester.tap(find.byKey(const Key('dailyNoteCard')));
+      await tester.pumpAndSettle();
+
+      TextField noteField() =>
+          tester.widget<TextField>(find.byKey(const Key('journalTextField')));
+
+      // Ohne Tastatur ist das Sheet vollständig.
+      expect(find.byKey(const Key('journalFeelingSlider')), findsOneWidget);
+      expect(find.byKey(const Key('journalFinalizeButton')), findsOneWidget);
+      expect(find.byKey(const Key('journalTextField')), findsOneWidget);
+
+      // Bildschirmtastatur simulieren (300 px von unten).
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+
+      // Tastatur offen → Nicht-Notwendiges ausgeblendet, Textfeld + Speichern
+      // bleiben (inkl. Kopf und Aktionszeile).
+      expect(find.byKey(const Key('journalFeelingSlider')), findsNothing);
+      expect(find.byKey(const Key('journalFinalizeButton')), findsNothing);
+      expect(find.byKey(const Key('journalReopenButton')), findsNothing);
+      expect(find.textContaining('Den Tag über ergänzen'), findsNothing);
+      expect(find.byKey(const Key('journalTextField')), findsOneWidget);
+      expect(find.byKey(const Key('journalSaveButton')), findsOneWidget);
+      expect(find.byKey(const Key('journalDoneButton')), findsOneWidget);
+      expect(find.text('Tagesnotiz'), findsWidgets);
+
+      // Text eingeben: Feld ist fokussiert, Tastatur bleibt offen.
+      await tester.enterText(
+        find.byKey(const Key('journalTextField')),
+        'Notiz mit offener Tastatur',
+      );
+      await tester.pumpAndSettle();
+      expect(noteField().focusNode!.hasFocus, isTrue);
+
+      // Speichern bei offener Tastatur schließt sie (Fokus wird freigegeben).
+      await tester.tap(find.byKey(const Key('journalSaveButton')));
+      await tester.pumpAndSettle();
+      expect(noteField().focusNode!.hasFocus, isFalse);
+
+      // Tastatur wieder zu → das Sheet zeigt alles wieder an.
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('journalFeelingSlider')), findsOneWidget);
+      expect(find.byKey(const Key('journalFinalizeButton')), findsOneWidget);
+      expect(find.byKey(const Key('journalFeedback')), findsOneWidget);
+    },
+  );
 }

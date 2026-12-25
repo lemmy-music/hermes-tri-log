@@ -195,6 +195,17 @@ Theme-Farbe `#0F172A`, `display: standalone`) und läuft komplett lokal ohne Kon
   Beim Deploy einer neuen Version lädt die App beim nächsten kompletten
   Neustart die neue Fassung; der Cache wird dabei über die Version in
   `CACHE_NAME` erneuert.
+- **Schwarzer Bildschirm nach langer Inaktivität:** Liegt der Tab bzw. die
+  installierte PWA lange im Hintergrund, verwirft der Browser den WebGL-Kontext,
+  in den CanvasKit rendert (oder stellt die Seite aus dem bfcache mit totem
+  Kontext wieder her). Flutter Web erholt sich davon nicht – die Seite bleibt
+  schwarz, bisher half nur ein manuelles Neuladen. `web/index.html` erkennt den
+  Kontextverlust deshalb selbst (`webglcontextlost` am Canvas sowie Prüfung der
+  Canvas-Kontexte bei `visibilitychange` → sichtbar und bei der
+  bfcache-Wiederherstellung `pageshow`) und lädt die Seite automatisch **einmal**
+  neu, sobald sie wieder sichtbar ist. Eine Schleifensperre über `sessionStorage`
+  (`tri-log-webgl-reloaded-at`, 5 Sekunden) verhindert eine Reload-Schleife;
+  greift sie, bleibt es bei einem `console.warn`.
 
 ## Android
 
